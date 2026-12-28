@@ -53,8 +53,8 @@ import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transfo
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 const $=id=>document.getElementById(id);
-let videoUrl=null, rows=[], transcriber=null, stopped=false, mediaRecorder=null;
-$('videoFile').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(f);$('video').src=videoUrl;$('status').textContent='वीडियो तैयार है। अब Auto Generate दबाएँ।'});
+let videoUrl=null, selectedVideoFile=null, rows=[], transcriber=null, stopped=false, mediaRecorder=null;
+$('videoFile').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;selectedVideoFile=f;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(f);$('video').src=videoUrl;$('status').textContent='वीडियो तैयार है। अब Auto Generate दबाएँ।'});
 function timecode(sec,comma=true){let ms=Math.max(0,Math.round(sec*1000)),h=Math.floor(ms/3600000);ms%=3600000;let m=Math.floor(ms/60000);ms%=60000;let s=Math.floor(ms/1000),z=ms%1000;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+(comma?',':'.')+String(z).padStart(3,'0')}
 function updateSubtitle(){const t=$('video').currentTime||0;const active=rows.find(r=>t>=r.start&&t<=r.end);const el=$('subtitleOverlay');if(active&&active.text){el.textContent=active.text;el.style.display='block'}else{el.textContent='';el.style.display='none'}}
 $('video').addEventListener('timeupdate',updateSubtitle);$('video').addEventListener('seeked',updateSubtitle);$('video').addEventListener('loadedmetadata',updateSubtitle);
@@ -67,49 +67,58 @@ $('srt').onclick=()=>download('srt');$('vtt').onclick=()=>download('vtt');
 $('stopBtn').onclick=()=>{stopped=true;if($('video').src)$('video').pause();if(mediaRecorder?.state==='recording')mediaRecorder.stop();$('status').textContent='रोकने का अनुरोध भेजा गया।'};
 async function makeAudioFromVideo(){
  const v=$('video');
- if(!v.src)throw Error('पहले वीडियो अपलोड करें।');
- if(!v.duration||!isFinite(v.duration))await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(Error('वीडियो नहीं खुल पाया।'))});
+ if(!v.src||!selectedVideoFile)throw Error('पहले वीडियो अपलोड करें।');
  const AC=window.AudioContext||window.webkitAudioContext;
- if(!AC)throw Error('इस Chrome में AudioContext उपलब्ध नहीं है।');
- const ctx=new AC({sampleRate:16000});await ctx.resume();
- let source;
+ if(!AC)throw Error('इस ब्राउज़र में AudioContext उपलब्ध नहीं है।');
+ const ctx=new AC({sampleRate:16000});
+ await ctx.resume();
+ // Best path: decode the uploaded video file directly. This avoids browser captureStream bugs.
  try{
-  if(v.captureStream||v.mozCaptureStream){
-   const stream=(v.captureStream||v.mozCaptureStream).call(v);
-   if(stream.getAudioTracks().length)source=ctx.createMediaStreamSource(stream);
-  }
-  if(!source){
-   source=ctx.createMediaElementSource(v);
-   const monitor=ctx.createGain();monitor.gain.value=1;
-   source.connect(monitor);monitor.connect(ctx.destination);
-  }
- }catch(e){await ctx.close();throw Error('वीडियो की आवाज़ नहीं मिल सकी: '+(e.message||e))}
- return await new Promise(async(resolve,reject)=>{
-  const chunks=[];let finished=false;
-  const processor=ctx.createScriptProcessor(4096,2,1);
-  const finish=async(err)=>{
-   if(finished)return;finished=true;
-   try{source.disconnect(processor);processor.disconnect();}catch(e){}
-   v.removeEventListener('ended',onEnd);v.removeEventListener('pause',onPause);
-   if(err){await ctx.close();reject(err);return}
-   if(!chunks.length){await ctx.close();reject(Error('वीडियो से आवाज़ रिकॉर्ड नहीं हुई। वीडियो में audio track जाँचें।'));return}
-   const channels=2,total=chunks.reduce((n,a)=>n+a[0].length,0),buffer=ctx.createBuffer(channels,total,ctx.sampleRate);
-   let offset=0;for(const part of chunks){for(let ch=0;ch<channels;ch++)buffer.getChannelData(ch).set(part[ch],offset);offset+=part[0].length}
-   resolve({buffer,ctx});
-  };
-  const onEnd=()=>finish();
-  const onPause=()=>{if(v.currentTime>0)finish()};
-  processor.onaudioprocess=e=>{
-   if(finished)return;
-   const left=e.inputBuffer.getChannelData(0),right=e.inputBuffer.numberOfChannels>1?e.inputBuffer.getChannelData(1):left;
-   chunks.push([new Float32Array(left),new Float32Array(right)]);
-  };
-  try{
-   source.connect(processor);processor.connect(ctx.destination);
-   v.currentTime=0;v.addEventListener('ended',onEnd,{once:true});v.addEventListener('pause',onPause);
-   await v.play();
-  }catch(e){finish(Error('वीडियो चलाकर आवाज़ नहीं निकाल पाए: '+(e.message||e)))}
- });
+  const raw=await selectedVideoFile.arrayBuffer();
+  const buffer=await ctx.decodeAudioData(raw.slice(0));
+  if(buffer.numberOfChannels>0&&buffer.length>0)return {buffer,ctx};
+ }catch(decodeError){
+  console.warn('Direct audio decode unavailable; trying playback capture',decodeError);
+ }
+ // Fallback for video formats the browser cannot decode directly as audio.
+ try{
+  if(!v.duration||!isFinite(v.duration))await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(Error('वीडियो नहीं खुल पाया।'))});
+  let stream=null;
+  if(v.captureStream)stream=v.captureStream();
+  else if(v.mozCaptureStream)stream=v.mozCaptureStream();
+  const tracks=stream?.getAudioTracks?.()||[];
+  if(!tracks.length)throw Error('इस वीडियो के audio track को ब्राउज़र से पढ़ा नहीं जा सका।');
+  const source=ctx.createMediaStreamSource(stream);
+  return await new Promise(async(resolve,reject)=>{
+   const chunks=[];let finished=false;
+   const processor=ctx.createScriptProcessor(4096,2,1);
+   const finish=async(err)=>{
+    if(finished)return;finished=true;
+    try{source.disconnect();processor.disconnect();}catch(e){}
+    v.removeEventListener('ended',onEnd);v.removeEventListener('pause',onPause);
+    if(err){await ctx.close();reject(err);return}
+    if(!chunks.length){await ctx.close();reject(Error('वीडियो से आवाज़ नहीं मिली। संभव है वीडियो में audio track न हो।'));return}
+    const total=chunks.reduce((n,a)=>n+a[0].length,0),buffer=ctx.createBuffer(2,total,ctx.sampleRate);
+    let offset=0;for(const part of chunks){buffer.getChannelData(0).set(part[0],offset);buffer.getChannelData(1).set(part[1],offset);offset+=part[0].length}
+    resolve({buffer,ctx});
+   };
+   const onEnd=()=>finish();
+   const onPause=()=>{if(v.currentTime>0)finish()};
+   processor.onaudioprocess=e=>{
+    if(finished)return;
+    const left=e.inputBuffer.getChannelData(0),right=e.inputBuffer.numberOfChannels>1?e.inputBuffer.getChannelData(1):left;
+    chunks.push([new Float32Array(left),new Float32Array(right)]);
+   };
+   try{
+    source.connect(processor);processor.connect(ctx.destination);
+    v.currentTime=0;v.addEventListener('ended',onEnd,{once:true});v.addEventListener('pause',onPause);
+    await v.play();
+   }catch(e){finish(Error('वीडियो की आवाज़ चलाकर नहीं पढ़ पाए: '+(e.message||e)))}
+  });
+ }catch(e){
+  await ctx.close();
+  throw Error('आवाज़ निकालने में समस्या: '+(e.message||e)+'। कृपया MP4 को दोबारा export करके अपलोड करें।');
+ }
 }
 function mono16k(buffer){const rate=16000,len=Math.ceil(buffer.duration*rate),out=new Float32Array(len),channels=buffer.numberOfChannels;for(let i=0;i<len;i++){const pos=i*buffer.sampleRate/rate,idx=Math.floor(pos),frac=pos-idx;let sum=0;for(let c=0;c<channels;c++){const d=buffer.getChannelData(c);const x=d[idx]||0,y=d[Math.min(idx+1,d.length-1)]||0;sum+=x+(y-x)*frac}out[i]=sum/channels}return out}
 $('autoBtn').onclick=async()=>{if(!$('video').src){$('status').textContent='पहले वीडियो अपलोड करें।';return}stopped=false;$('autoBtn').disabled=true;$('stopBtn').disabled=false;$('bar').style.width='0%';try{$('status').textContent='AI मॉडल डाउनलोड / लोड हो रहा है…';$('detail').textContent='चरण 1/3: AI मॉडल लोड हो रहा है।';if(!transcriber){transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8',progress_callback:p=>{if(p.status==='progress'&&p.total){const n=Math.round(p.progress||0);$('bar').style.width=n+'%';$('detail').textContent='AI model download: '+n+'%'}else if(p.status==='done')$('detail').textContent='AI मॉडल तैयार।'}})}if(stopped)return;$('status').textContent='वीडियो की आवाज़ निकाली जा रही है… वीडियो को पूरा चलने दें।';const {buffer,ctx}=await makeAudioFromVideo();if(stopped){await ctx.close();return}const audio=mono16k(buffer);await ctx.close();$('status').textContent='AI आवाज़ पहचान रहा है…';$('detail').textContent='चरण 3/3: छोटे हिस्सों में AI आवाज़ पहचान रहा है। फोन को खुला रखें।';const lang=$('language').value;const opts={chunk_length_s:20,stride_length_s:3,return_timestamps:true};if(lang!=='auto')opts.language=lang;rows=[];const partSize=20*16000,totalParts=Math.ceil(audio.length/partSize);for(let part=0;part<totalParts;part++){if(stopped)return;const offset=part*20,end=Math.min(audio.length,(part+1)*partSize),piece=audio.subarray(part*partSize,end);$('detail').textContent='आवाज़ पहचान: '+(part+1)+' / '+totalParts+' हिस्सा';$('bar').style.width=Math.round((part/totalParts)*100)+'%';const result=await transcriber(piece,opts);if(stopped)return;const chunks=result.chunks||[];if(chunks.length){for(const item of chunks){const start=Number(item.timestamp?.[0]||0),finish=Number(item.timestamp?.[1]??(start+3)),text=(item.text||'').trim();if(text)rows.push({start:offset+start,end:offset+Math.max(start+.1,finish),text})}}else if(result.text?.trim()){rows.push({start:offset,end:offset+Math.max(3,(end-part*partSize)/16000),text:result.text.trim()})}}rows.sort((a,b)=>a.start-b.start);render();$('status').textContent='हो गया! '+rows.length+' caption segments बने।';$('bar').style.width='100%'}catch(e){console.error(e);$('status').textContent='समस्या: '+(e.message||e);$('detail').textContent='Chrome में दोबारा कोशिश करें। लंबी वीडियो के लिए छोटा clip इस्तेमाल करें।'}finally{$('autoBtn').disabled=false;$('stopBtn').disabled=true;mediaRecorder=null}};
