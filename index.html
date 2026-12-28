@@ -88,7 +88,7 @@ async function* captureVideoAudioChunks(onProgress){
  const v=$('video'),capture=v.captureStream||v.mozCaptureStream;
  if(!capture)throw Error('इस Chrome browser में video audio capture उपलब्ध नहीं है।');
  const stream=capture.call(v);if(!stream.getAudioTracks().length)throw Error('वीडियो में audio track नहीं मिला।');
- const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC();await ctx.resume();
+ const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC();v.currentTime=0;const initialPlay=v.play();await ctx.resume();
  const source=ctx.createMediaStreamSource(stream),processor=ctx.createScriptProcessor(4096,1,1);
  const rate=ctx.sampleRate,targetSamples=rate*12;let current=[],count=0,chunkStart=0,queue=[],waiter=null,finished=false,failure=null;
  const deliver=item=>{if(waiter){const w=waiter;waiter=null;w(item)}else queue.push(item)};
@@ -97,7 +97,7 @@ async function* captureVideoAudioChunks(onProgress){
  processor.onaudioprocess=e=>{if(finished||v.paused)return;const input=e.inputBuffer.getChannelData(0),part=new Float32Array(input.length);part.set(input);current.push(part);count+=part.length;if(v.duration)onProgress(Math.min(1,v.currentTime/v.duration));if(count>=targetSamples){v.pause();const data=new Float32Array(count);let at=0;for(const p of current){data.set(p,at);at+=p.length}deliver({audio:data,start:chunkStart,end:v.currentTime,sampleRate:rate});current=[];count=0;chunkStart=v.currentTime}};
  const onEnded=()=>finish(),onError=()=>finish(Error('वीडियो चलाने में समस्या आई।'));
  v.addEventListener('ended',onEnded);v.addEventListener('error',onError);source.connect(processor);processor.connect(ctx.destination);
- try{v.currentTime=0;await v.play();while(true){const item=await next();if(!item)break;yield item;if(!finished){chunkStart=v.currentTime;await v.play()}}if(failure)throw failure}
+ try{await initialPlay;while(true){const item=await next();if(!item)break;yield item;if(!finished){chunkStart=v.currentTime;await v.play()}}if(failure)throw failure}
  finally{v.removeEventListener('ended',onEnded);v.removeEventListener('error',onError);try{source.disconnect();processor.disconnect()}catch(e){}try{stream.getTracks().forEach(t=>t.stop())}catch(e){}try{await ctx.close()}catch(e){}v.pause()}
 }
 function float32ToWavBlob(samples,sampleRate=16000){
@@ -114,8 +114,10 @@ function toMono(buf){const rate=16000,len=Math.ceil(buf.duration*rate),out=new F
 $('stopBtn').onclick=()=>{stopped=true;transcribeController?.abort();$('status').textContent='काम रोकने का अनुरोध भेज दिया।'};
 $('autoBtn').onclick=async()=>{
  if(!selectedVideoFile){$('status').textContent='पहले वीडियो अपलोड करें।';return}
- stopped=false;$('autoBtn').disabled=true;$('stopBtn').disabled=false;$('aiProgress').style.width='0%';transcribeController=new AbortController();let wavUrl=null;
+ stopped=false;$('autoBtn').disabled=true;$('stopBtn').disabled=false;$('aiProgress').style.width='0%';transcribeController=new AbortController();let wavUrl=null,captureIterator=null,nextChunk=null;
  try{
+  captureIterator=captureVideoAudioChunks(p=>$('aiProgress').style.width=Math.min(99,20+Math.round(p*80))+'%');
+  nextChunk=captureIterator.next();
   $('status').textContent='Whisper AI मॉडल तैयार हो रहा है…';$('detail').textContent='पहली बार मॉडल डाउनलोड होगा। फिर आवाज़ 12-सेकंड के हिस्सों में प्रोसेस होगी।';
   const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
   env.allowLocalModels=false;env.allowRemoteModels=true;env.useBrowserCache=true;
@@ -126,7 +128,8 @@ $('autoBtn').onclick=async()=>{
   if(lang!=='auto')options.language=map[lang]||'hindi';
   const duration=Math.max(1,$('video').duration||1);let completed=0,all=[];
   $('status').textContent='आवाज़ छोटे हिस्सों में पहचानी जा रही है…';$('detail').textContent='हर 12 सेकंड के बाद AI पहचान पूरी करेगा, फिर अगला हिस्सा लेगा।';
-  for await(const part of captureVideoAudioChunks(p=>$('aiProgress').style.width=Math.min(99,20+Math.round(p*80))+'%')){
+  while(true){
+   const next=await nextChunk;if(next.done)break;const part=next.value;
    if(stopped)break;
    const ab=new AudioBuffer({length:part.audio.length,numberOfChannels:1,sampleRate:part.sampleRate});ab.copyToChannel(part.audio,0);const audio=toMono(ab);
    let peak=0,energy=0;for(let i=0;i<audio.length;i++){const x=Math.abs(audio[i]);if(x>peak)peak=x;energy+=x*x}
@@ -137,11 +140,12 @@ $('autoBtn').onclick=async()=>{
    let found=(result.chunks||[]).flatMap(x=>{const ts=x.timestamp||[null,null],s=Number(ts[0]),e=Number(ts[1]),ls=Number.isFinite(s)?Math.max(0,s):0,le=Number.isFinite(e)&&e>ls?e:ls+1,words=String(x.text||'').trim().split(/\s+/).filter(Boolean);if(!words.length)return [];const step=(le-ls)/words.length;return words.map((word,i)=>({start:offset+ls+i*step,end:Math.min(limit,offset+ls+(i+1)*step),text:word}))});
    if(!found.length&&String(result.text||'').trim()){const words=String(result.text).trim().split(/\s+/).filter(Boolean),step=Math.max(.1,limit-offset)/words.length;found=words.map((word,i)=>({start:offset+i*step,end:Math.min(limit,offset+(i+1)*step),text:word}))}
    all.push(...found);completed++;$('status').textContent='पहचाने गए हिस्से: '+completed+' • captions: '+all.length;$('aiProgress').style.width=Math.min(99,20+Math.round(Math.min(1,limit/duration)*80))+'%';
+   nextChunk=captureIterator.next();
   }
   if(stopped){$('status').textContent='काम रोक दिया गया।';return}
   rows=all.sort((a,b)=>a.start-b.start);render();$('aiProgress').style.width='100%';$('status').textContent=rows.length?'हो गया! '+rows.length+' caption शब्द बने।':'AI ने कोई शब्द नहीं पहचाना।';$('detail').textContent='Audio छोटे हिस्सों में प्रोसेस हुआ। captions timeline में edit कर सकते हैं।';
  }catch(e){if(e.name==='AbortError')$('status').textContent='काम रोक दिया गया।';else{$('status').textContent='AI error: '+(e.message||String(e));$('detail').textContent='फोन की मेमोरी कम पड़ने पर 5–10 सेकंड के वीडियो से जाँचें।'}}
- finally{if(wavUrl)URL.revokeObjectURL(wavUrl);$('video').pause();$('autoBtn').disabled=false;$('stopBtn').disabled=true;transcribeController=null}
+ finally{if(wavUrl)URL.revokeObjectURL(wavUrl);if(captureIterator){try{await captureIterator.return()}catch(e){}}$('video').pause();$('autoBtn').disabled=false;$('stopBtn').disabled=true;transcribeController=null}
 };
 async function loadFFmpeg(){if(ffmpeg)return ffmpeg;$('exportStatus').textContent='FFmpeg engine लोड हो रहा है…';const {FFmpeg}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js');const {toBlobURL}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js');const core='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';ffmpeg=new FFmpeg();ffmpeg.on('progress',({progress})=>{$('exportProgress').style.width=Math.min(99,Math.round(progress*100))+'%'});ffmpeg.on('log',({message})=>console.log('[ffmpeg]',message));await ffmpeg.load({coreURL:await toBlobURL(core+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(core+'/ffmpeg-core.wasm','application/wasm')});return ffmpeg}
 function drawCaption(ctx,canvas,t){const r=activeCaption(t);if(!r)return;const s=style(),scale=canvas.width/720,font=s.fontSize*scale,pad=10*scale,maxW=canvas.width*.88;ctx.save();ctx.font=s.weight+' '+font+'px system-ui, sans-serif';ctx.textAlign=s.align;ctx.textBaseline='middle';const lines=[];let line='';for(const word of r.text.split(/\s+/)){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxW-pad*2&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);const lineH=font*1.25,h=lines.length*lineH+pad*2;let y=s.position==='top'?canvas.height*.08:s.position==='middle'?(canvas.height-h)/2:canvas.height*.88-h;const x=canvas.width/2;const bg=s.bgColor;const rr=parseInt(bg.slice(1,3),16),gg=parseInt(bg.slice(3,5),16),bb=parseInt(bg.slice(5,7),16);ctx.fillStyle='rgba('+rr+','+gg+','+bb+','+s.opacity+')';const boxW=Math.min(maxW,Math.max(...lines.map(x=>ctx.measureText(x).width))+pad*2);ctx.fillRect(x-boxW/2,y,boxW,h);ctx.fillStyle=s.textColor;ctx.font=s.weight+' '+font+'px system-ui, sans-serif';ctx.textAlign=s.align;lines.forEach((txt,i)=>{const tx=s.align==='left'?x-boxW/2+pad:s.align==='right'?x+boxW/2-pad:x;if(s.outline){ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,font*.09);ctx.strokeText(txt,tx,y+pad+lineH*(i+.5))}ctx.fillText(txt,tx,y+pad+lineH*(i+.5))});ctx.restore()}
