@@ -93,15 +93,17 @@ async function captureVideoAudio(onProgress){
   const ctx=new AC();
   await ctx.resume();
   const source=ctx.createMediaStreamSource(stream);
-  const processor=ctx.createScriptProcessor(4096,2,1);
+  // Force a mono input: some Android browsers deliver silence when a
+  // stereo ScriptProcessor is connected to a mono video audio track.
+  const processor=ctx.createScriptProcessor(4096,1,1);
   const chunks=[];
+  const captureRate=ctx.sampleRate;
   let finished=false;
   const cleanup=async()=>{try{source.disconnect();processor.disconnect()}catch(e){};try{stream.getAudioTracks().forEach(t=>t.stop())}catch(e){};try{await ctx.close()}catch(e){}};
   processor.onaudioprocess=e=>{
-    const input=e.inputBuffer, left=input.getChannelData(0);
-    const right=input.numberOfChannels>1?input.getChannelData(1):left;
-    const mono=new Float32Array(left.length);
-    for(let i=0;i<left.length;i++) mono[i]=(left[i]+right[i])*0.5;
+    const input=e.inputBuffer, channel=input.getChannelData(0);
+    const mono=new Float32Array(channel.length);
+    mono.set(channel);
     chunks.push(mono);
     if(v.duration) onProgress(Math.min(.99,v.currentTime/v.duration));
   };
@@ -124,9 +126,17 @@ async function captureVideoAudio(onProgress){
   if(!total) throw Error('वीडियो से आवाज़ पढ़ी नहीं जा सकी।');
   const mono=new Float32Array(total);let offset=0;
   for(const c of chunks){mono.set(c,offset);offset+=c.length}
-  const audioBuffer=new AudioBuffer({length:mono.length,numberOfChannels:1,sampleRate:ctx.sampleRate});
+  let peak=0,energy=0;
+  for(let i=0;i<mono.length;i++){const x=Math.abs(mono[i]);if(x>peak)peak=x;energy+=mono[i]*mono[i]}
+  const rms=Math.sqrt(energy/mono.length);
+  if(peak<0.001||rms<0.0001) throw Error('वीडियो की आवाज़ ऐप तक नहीं पहुँच रही। वीडियो में आवाज़ सुनाई देती हो तो Chrome में दोबारा खोलकर कोशिश करें।');
+  const audioBuffer=new AudioBuffer({length:mono.length,numberOfChannels:1,sampleRate:captureRate});
   audioBuffer.copyToChannel(mono,0);
-  return {audio:toMono(audioBuffer),sampleRate:16000};
+  const audio=toMono(audioBuffer);
+  // Normalize quiet recordings so Whisper can recognize speech more reliably.
+  let outPeak=0;for(let i=0;i<audio.length;i++)if(Math.abs(audio[i])>outPeak)outPeak=Math.abs(audio[i]);
+  if(outPeak>0&&outPeak<0.08){const gain=Math.min(8,0.08/outPeak);for(let i=0;i<audio.length;i++)audio[i]*=gain}
+  return {audio,sampleRate:16000};
 }
 function toMono(buf){const rate=16000,len=Math.ceil(buf.duration*rate),out=new Float32Array(len);for(let i=0;i<len;i++){const p=i*buf.sampleRate/rate,j=Math.floor(p),f=p-j;let sum=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);sum+=(d[j]||0)+((d[Math.min(j+1,d.length-1)]||0)-(d[j]||0))*f}out[i]=sum/buf.numberOfChannels}return out}
 $('stopBtn').onclick=()=>{stopped=true;transcribeController?.abort();$('status').textContent='रोक रहे हैं…'};
