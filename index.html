@@ -150,6 +150,9 @@ $('autoBtn').onclick=async()=>{
     $('detail').textContent='वीडियो पूरा चलाया जाएगा ताकि उसकी आवाज़ निकाली जा सके।';
     const extracted=await captureVideoAudio(p=>$('aiProgress').style.width=Math.round(p*35)+'%');
     if(stopped)return;
+    // Explicitly unwrap and copy the captured samples into a plain Float32Array.
+    const whisperAudio=new Float32Array(extracted.audio);
+    if(!whisperAudio.length)throw Error('ऑडियो डेटा खाली मिला। वीडियो में आवाज़ वाला छोटा क्लिप चुनें।');
     $('status').textContent='Whisper AI मॉडल तैयार हो रहा है…';
     $('detail').textContent='पहली बार मॉडल डाउनलोड होगा। Chrome खुला रखें और इंटरनेट चालू रखें।';
     if(!localTranscriber){
@@ -173,7 +176,7 @@ $('autoBtn').onclick=async()=>{
     const options={chunk_length_s:30,stride_length_s:5,return_timestamps:'word',task:'transcribe'};
     if(lang!=='auto')options.language=languageMap[lang]||'hindi';
     $('detail').textContent='हिंदी आवाज़ को शब्द-दर-शब्द पहचानने की कोशिश हो रही है…';
-    let result=await localTranscriber(extracted.audio,options);
+    let result=await localTranscriber(whisperAudio,options);
     if(stopped)return;
     let segments=(result.chunks||[]).map(x=>{
       const ts=x.timestamp||[null,null];
@@ -185,7 +188,7 @@ $('autoBtn').onclick=async()=>{
     // Retry once without timestamps, then keep the recognized transcript visible.
     if(!segments.length&&!String(result.text||'').trim()){
       $('status').textContent='दोबारा पहचान रहे हैं…';
-      result=await localTranscriber(extracted.audio,{language:languageMap[lang]||'hindi',task:'transcribe'});
+      result=await localTranscriber(whisperAudio,{language:languageMap[lang]||'hindi',task:'transcribe'});
       if(stopped)return;
     }
     if(!segments.length&&String(result.text||'').trim()){
