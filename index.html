@@ -37,7 +37,7 @@ input,textarea,select,button{font:inherit}input[type=file]{width:100%;color:var(
 <div class="tabs"><button class="tab active" data-tab="ai">AI Captions</button><button class="tab" data-tab="style">Style</button><button class="tab" data-tab="export">Export</button></div>
 <div id="tab-ai">
 <h2>AI Speech Recognition</h2><label>भाषा चुनें</label><select id="language"><option value="hi">Hindi / हिंदी</option><option value="en">English</option><option value="auto">Auto / Mixed</option><option value="ur">Urdu</option><option value="es">Spanish</option><option value="fr">French</option></select>
-<div class="notice">Whisper Tiny AI आपके ब्राउज़र में चलेगा। पहली बार मॉडल डाउनलोड होगा; वीडियो आपके फोन से बाहर नहीं जाएगा।</div><div class="actions"><button class="btn" id="autoBtn">✨ Generate Captions</button><button class="btn alt" id="stopBtn" disabled>Stop</button></div>
+<div class="notice">Whisper Tiny AI आपके ब्राउज़र में चलेगा। आवाज़ 12-सेकंड के हिस्सों में प्रोसेस होगी; वीडियो फोन से बाहर नहीं जाएगा।</div><div class="actions"><button class="btn" id="autoBtn">✨ Generate Captions</button><button class="btn alt" id="stopBtn" disabled>Stop</button></div>
 <div class="timeline"><i id="aiProgress"></i></div><div class="status" id="status">पहले वीडियो अपलोड करें।</div><div class="hint" id="detail">Whisper Tiny मॉडल पहली बार डाउनलोड होगा (लगभग 75–150 MB या मॉडल फाइलों के अनुसार अधिक)। API key या server URL नहीं चाहिए।</div>
 <hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><h2>Manual Caption</h2>
 <div class="row"><div><label>Start (sec)</label><input id="manualStart" type="number" min="0" step=".1" value="0"></div><div><label>End (sec)</label><input id="manualEnd" type="number" min=".1" step=".1" value="3"></div></div>
@@ -84,59 +84,21 @@ $('seekStart').onclick=()=>{$('video').currentTime=0};$('playPause').onclick=()=
 document.querySelectorAll('[data-tab]').forEach(btn=>btn.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));['ai','style','export'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==btn.dataset.tab))});
 ['fontSize','textColor','bgColor','opacity','position','align','weight','outline'].forEach(id=>$(id).addEventListener('input',()=>{$('fontValue').textContent=$('fontSize').value;$('opacityValue').textContent=$('opacity').value;updatePreview()}));
 function timecode(sec,comma=true){let ms=Math.max(0,Math.round(sec*1000)),h=Math.floor(ms/3600000);ms%=3600000;let m=Math.floor(ms/60000);ms%=60000;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(Math.floor(ms/1000)).padStart(2,'0')+(comma?',':'.')+String(ms%1000).padStart(3,'0')}
-async function captureVideoAudio(onProgress){
-  const v=$('video'), capture=v.captureStream||v.mozCaptureStream;
-  if(!capture) throw Error('इस Chrome browser में video audio capture उपलब्ध नहीं है। Chrome अपडेट करके कोशिश करें।');
-  const stream=capture.call(v);
-  if(!stream.getAudioTracks().length) throw Error('वीडियो में audio track नहीं मिला।');
-  const AC=window.AudioContext||window.webkitAudioContext;
-  const ctx=new AC();
-  await ctx.resume();
-  const source=ctx.createMediaStreamSource(stream);
-  // Force a mono input: some Android browsers deliver silence when a
-  // stereo ScriptProcessor is connected to a mono video audio track.
-  const processor=ctx.createScriptProcessor(4096,1,1);
-  const chunks=[];
-  const captureRate=ctx.sampleRate;
-  let finished=false;
-  const cleanup=async()=>{try{source.disconnect();processor.disconnect()}catch(e){};try{stream.getAudioTracks().forEach(t=>t.stop())}catch(e){};try{await ctx.close()}catch(e){}};
-  processor.onaudioprocess=e=>{
-    const input=e.inputBuffer, channel=input.getChannelData(0);
-    const mono=new Float32Array(channel.length);
-    mono.set(channel);
-    chunks.push(mono);
-    if(v.duration) onProgress(Math.min(.99,v.currentTime/v.duration));
-  };
-  source.connect(processor);processor.connect(ctx.destination);
-  v.currentTime=0;
-  const ended=new Promise((resolve,reject)=>{
-    const done=async err=>{
-      if(finished)return;finished=true;
-      v.removeEventListener('ended',onEnd);v.removeEventListener('error',onError);
-      if(err){await cleanup();reject(err)}else resolve();
-    };
-    const onEnd=()=>done();
-    const onError=()=>done(Error('वीडियो चलाने में समस्या आई।'));
-    v.addEventListener('ended',onEnd,{once:true});
-    v.addEventListener('error',onError,{once:true});
-  });
-  try{await v.play();await ended}catch(e){await cleanup();throw e}
-  await cleanup();
-  const total=chunks.reduce((n,c)=>n+c.length,0);
-  if(!total) throw Error('वीडियो से आवाज़ पढ़ी नहीं जा सकी।');
-  const mono=new Float32Array(total);let offset=0;
-  for(const c of chunks){mono.set(c,offset);offset+=c.length}
-  let peak=0,energy=0;
-  for(let i=0;i<mono.length;i++){const x=Math.abs(mono[i]);if(x>peak)peak=x;energy+=mono[i]*mono[i]}
-  const rms=Math.sqrt(energy/mono.length);
-  if(peak<0.001||rms<0.0001) throw Error('वीडियो की आवाज़ ऐप तक नहीं पहुँच रही। वीडियो में आवाज़ सुनाई देती हो तो Chrome में दोबारा खोलकर कोशिश करें।');
-  const audioBuffer=new AudioBuffer({length:mono.length,numberOfChannels:1,sampleRate:captureRate});
-  audioBuffer.copyToChannel(mono,0);
-  const audio=toMono(audioBuffer);
-  // Normalize quiet recordings so Whisper can recognize speech more reliably.
-  let outPeak=0;for(let i=0;i<audio.length;i++)if(Math.abs(audio[i])>outPeak)outPeak=Math.abs(audio[i]);
-  if(outPeak>0&&outPeak<0.08){const gain=Math.min(8,0.08/outPeak);for(let i=0;i<audio.length;i++)audio[i]*=gain}
-  return {audio,sampleRate:16000};
+async function* captureVideoAudioChunks(onProgress){
+ const v=$('video'),capture=v.captureStream||v.mozCaptureStream;
+ if(!capture)throw Error('इस Chrome browser में video audio capture उपलब्ध नहीं है।');
+ const stream=capture.call(v);if(!stream.getAudioTracks().length)throw Error('वीडियो में audio track नहीं मिला।');
+ const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC();await ctx.resume();
+ const source=ctx.createMediaStreamSource(stream),processor=ctx.createScriptProcessor(4096,1,1);
+ const rate=ctx.sampleRate,targetSamples=rate*12;let current=[],count=0,chunkStart=0,queue=[],waiter=null,finished=false,failure=null;
+ const deliver=item=>{if(waiter){const w=waiter;waiter=null;w(item)}else queue.push(item)};
+ const finish=err=>{if(finished)return;if(err)failure=err;if(count){const data=new Float32Array(count);let at=0;for(const p of current){data.set(p,at);at+=p.length}deliver({audio:data,start:chunkStart,end:v.currentTime,sampleRate:rate});current=[];count=0}finished=true;if(waiter){const w=waiter;waiter=null;w(null)}};
+ const next=()=>queue.length?Promise.resolve(queue.shift()):finished?Promise.resolve(null):new Promise(resolve=>waiter=resolve);
+ processor.onaudioprocess=e=>{if(finished||v.paused)return;const input=e.inputBuffer.getChannelData(0),part=new Float32Array(input.length);part.set(input);current.push(part);count+=part.length;if(v.duration)onProgress(Math.min(1,v.currentTime/v.duration));if(count>=targetSamples){v.pause();const data=new Float32Array(count);let at=0;for(const p of current){data.set(p,at);at+=p.length}deliver({audio:data,start:chunkStart,end:v.currentTime,sampleRate:rate});current=[];count=0;chunkStart=v.currentTime}};
+ const onEnded=()=>finish(),onError=()=>finish(Error('वीडियो चलाने में समस्या आई।'));
+ v.addEventListener('ended',onEnded);v.addEventListener('error',onError);source.connect(processor);processor.connect(ctx.destination);
+ try{v.currentTime=0;await v.play();while(true){const item=await next();if(!item)break;yield item;if(!finished){chunkStart=v.currentTime;await v.play()}}if(failure)throw failure}
+ finally{v.removeEventListener('ended',onEnded);v.removeEventListener('error',onError);try{source.disconnect();processor.disconnect()}catch(e){}try{stream.getTracks().forEach(t=>t.stop())}catch(e){}try{await ctx.close()}catch(e){}v.pause()}
 }
 function float32ToWavBlob(samples,sampleRate=16000){
   const buffer=new ArrayBuffer(44+samples.length*2),view=new DataView(buffer);
@@ -151,81 +113,35 @@ function float32ToWavBlob(samples,sampleRate=16000){
 function toMono(buf){const rate=16000,len=Math.ceil(buf.duration*rate),out=new Float32Array(len);for(let i=0;i<len;i++){const p=i*buf.sampleRate/rate,j=Math.floor(p),f=p-j;let sum=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);sum+=(d[j]||0)+((d[Math.min(j+1,d.length-1)]||0)-(d[j]||0))*f}out[i]=sum/buf.numberOfChannels}return out}
 $('stopBtn').onclick=()=>{stopped=true;transcribeController?.abort();$('status').textContent='काम रोकने का अनुरोध भेज दिया।'};
 $('autoBtn').onclick=async()=>{
-  if(!selectedVideoFile){$('status').textContent='पहले वीडियो अपलोड करें।';return}
-  stopped=false;$('autoBtn').disabled=true;$('stopBtn').disabled=false;$('aiProgress').style.width='0%';
-  transcribeController=new AbortController();
-  let wavUrl=null;
-  try{
-    $('status').textContent='पहले वीडियो की आवाज़ पढ़ी जा रही है…';
-    $('detail').textContent='वीडियो पूरा चलाया जाएगा ताकि उसकी आवाज़ निकाली जा सके।';
-    const extracted=await captureVideoAudio(p=>$('aiProgress').style.width=Math.round(p*35)+'%');
-    if(stopped)return;
-    const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
-    env.allowLocalModels=false;env.allowRemoteModels=true;env.useBrowserCache=true;
-    // Android phones have tight WASM memory limits. Avoid spawning multiple
-    // WASM worker threads, which can multiply memory use during ONNX inference.
-    if(env.backends?.onnx?.wasm){env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;}
-    // Pass a WAV URL to the ASR pipeline itself. In v2.17.2 the pipeline
-    // decodes URL inputs internally with read_audio at Whisper's 16 kHz rate.
-    // This avoids handing a wrapped/foreign-realm audio object to the feature extractor.
-    const wavBlob=float32ToWavBlob(extracted.audio,16000);
-    wavUrl=URL.createObjectURL(wavBlob);
-    $('status').textContent='Whisper AI मॉडल तैयार हो रहा है…';
-    $('detail').textContent='पहली बार मॉडल डाउनलोड होगा। Chrome खुला रखें और इंटरनेट चालू रखें।';
-    if(!localTranscriber){
-      localTranscriber=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{
-        quantized:true,
-        progress_callback:p=>{
-          if(p.status==='progress'&&Number.isFinite(p.progress)){
-            $('aiProgress').style.width=(35+Math.round(p.progress*.35))+'%';
-            $('status').textContent='AI मॉडल डाउनलोड हो रहा है… '+Math.round(p.progress)+'%';
-          }else if(p.status==='done'){$('status').textContent='AI मॉडल तैयार किया जा रहा है…'}
-        }
-      });
-    }
-    if(stopped)return;
-    const languageMap={hi:'hindi',en:'english',ur:'urdu',es:'spanish',fr:'french'};
-    const lang=$('language').value;
-    $('status').textContent='AI आवाज़ पहचान रहा है…';
-    $('detail').textContent='इस दौरान Chrome बंद न करें।';
-    // Segment timestamps avoid Whisper's word-level DTW attention alignment,
-    // and greedy decoding (one beam) uses less memory on Android.
-    const options={return_timestamps:true,task:'transcribe',num_beams:1};
-    if(lang!=='auto')options.language=languageMap[lang]||'hindi';
-    $('detail').textContent='हिंदी आवाज़ को शब्द-दर-शब्द पहचानने की कोशिश हो रही है…';
-    let result=await localTranscriber(wavUrl,options);
-    if(stopped)return;
-    let segments=(result.chunks||[]).flatMap(x=>{
-      const ts=x.timestamp||[null,null];
-      const start=Number.isFinite(Number(ts[0]))?Math.max(0,Number(ts[0])):0;
-      const rawEnd=Number(ts[1]);
-      const end=Number.isFinite(rawEnd)&&rawEnd>start?rawEnd:start+1;
-      const words=String(x.text||'').trim().split(/\s+/).filter(Boolean);
-      if(!words.length)return [];
-      const step=(end-start)/words.length;
-      return words.map((word,i)=>({start:start+i*step,end:start+(i+1)*step,text:word}));
-    });
-    // Some browser/model combinations return plain text but no timestamp chunks.
-    // Retry once without timestamps, then keep the recognized transcript visible.
-    if(!segments.length&&!String(result.text||'').trim()){
-      $('status').textContent='दोबारा पहचान रहे हैं…';
-      result=await localTranscriber(wavUrl,{language:languageMap[lang]||'hindi',task:'transcribe',num_beams:1});
-      if(stopped)return;
-    }
-    if(!segments.length&&String(result.text||'').trim()){
-      const words=String(result.text).trim().split(/\s+/).filter(Boolean);
-      const duration=Math.max(1,$('video').duration||1);
-      const step=duration/words.length;
-      segments=words.map((word,i)=>({start:i*step,end:Math.min(duration,(i+1)*step),text:word}));
-    }
-    rows=segments.sort((a,b)=>a.start-b.start);render();
-    $('aiProgress').style.width='100%';
-    $('status').textContent=rows.length?'हो गया! '+rows.length+' caption शब्द बने।':'AI ने कोई शब्द नहीं पहचाना।';
-    $('detail').textContent='पहचान की जाँच पूरी हुई। अगर शब्द गलत/खाली हैं तो अगला सुधार audio capture और model पर करेंगे।';
-  }catch(e){
-    if(e.name==='AbortError')$('status').textContent='काम रोक दिया गया।';
-    else{$('status').textContent='AI error: '+(e.message||String(e));$('detail').textContent='छोटा वीडियो (10–30 सेकंड) लेकर दोबारा कोशिश करें।'}
-  }finally{if(wavUrl)URL.revokeObjectURL(wavUrl);$('autoBtn').disabled=false;$('stopBtn').disabled=true;transcribeController=null}
+ if(!selectedVideoFile){$('status').textContent='पहले वीडियो अपलोड करें।';return}
+ stopped=false;$('autoBtn').disabled=true;$('stopBtn').disabled=false;$('aiProgress').style.width='0%';transcribeController=new AbortController();let wavUrl=null;
+ try{
+  $('status').textContent='Whisper AI मॉडल तैयार हो रहा है…';$('detail').textContent='पहली बार मॉडल डाउनलोड होगा। फिर आवाज़ 12-सेकंड के हिस्सों में प्रोसेस होगी।';
+  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+  env.allowLocalModels=false;env.allowRemoteModels=true;env.useBrowserCache=true;
+  if(env.backends?.onnx?.wasm){env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false}
+  if(!localTranscriber)localTranscriber=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{quantized:true,progress_callback:p=>{if(p.status==='progress'&&Number.isFinite(p.progress)){$('aiProgress').style.width=Math.round(p.progress*.2)+'%';$('status').textContent='AI मॉडल डाउनलोड हो रहा है… '+Math.round(p.progress)+'%'}}});
+  if(stopped)return;
+  const map={hi:'hindi',en:'english',ur:'urdu',es:'spanish',fr:'french'},lang=$('language').value,options={return_timestamps:true,task:'transcribe',num_beams:1};
+  if(lang!=='auto')options.language=map[lang]||'hindi';
+  const duration=Math.max(1,$('video').duration||1);let completed=0,all=[];
+  $('status').textContent='आवाज़ छोटे हिस्सों में पहचानी जा रही है…';$('detail').textContent='हर 12 सेकंड के बाद AI पहचान पूरी करेगा, फिर अगला हिस्सा लेगा।';
+  for await(const part of captureVideoAudioChunks(p=>$('aiProgress').style.width=Math.min(99,20+Math.round(p*80))+'%')){
+   if(stopped)break;
+   const ab=new AudioBuffer({length:part.audio.length,numberOfChannels:1,sampleRate:part.sampleRate});ab.copyToChannel(part.audio,0);const audio=toMono(ab);
+   let peak=0,energy=0;for(let i=0;i<audio.length;i++){const x=Math.abs(audio[i]);if(x>peak)peak=x;energy+=x*x}
+   if(peak<.001||Math.sqrt(energy/audio.length)<.0001)throw Error('वीडियो के इस हिस्से में आवाज़ नहीं मिली।');
+   wavUrl=URL.createObjectURL(float32ToWavBlob(audio,16000));const result=await localTranscriber(wavUrl,options);URL.revokeObjectURL(wavUrl);wavUrl=null;
+   if(stopped)break;
+   const offset=part.start,limit=Math.max(offset+.1,part.end);
+   let found=(result.chunks||[]).flatMap(x=>{const ts=x.timestamp||[null,null],s=Number(ts[0]),e=Number(ts[1]),ls=Number.isFinite(s)?Math.max(0,s):0,le=Number.isFinite(e)&&e>ls?e:ls+1,words=String(x.text||'').trim().split(/\s+/).filter(Boolean);if(!words.length)return [];const step=(le-ls)/words.length;return words.map((word,i)=>({start:offset+ls+i*step,end:Math.min(limit,offset+ls+(i+1)*step),text:word}))});
+   if(!found.length&&String(result.text||'').trim()){const words=String(result.text).trim().split(/\s+/).filter(Boolean),step=Math.max(.1,limit-offset)/words.length;found=words.map((word,i)=>({start:offset+i*step,end:Math.min(limit,offset+(i+1)*step),text:word}))}
+   all.push(...found);completed++;$('status').textContent='पहचाने गए हिस्से: '+completed+' • captions: '+all.length;$('aiProgress').style.width=Math.min(99,20+Math.round(Math.min(1,limit/duration)*80))+'%';
+  }
+  if(stopped){$('status').textContent='काम रोक दिया गया।';return}
+  rows=all.sort((a,b)=>a.start-b.start);render();$('aiProgress').style.width='100%';$('status').textContent=rows.length?'हो गया! '+rows.length+' caption शब्द बने।':'AI ने कोई शब्द नहीं पहचाना।';$('detail').textContent='Audio छोटे हिस्सों में प्रोसेस हुआ। captions timeline में edit कर सकते हैं।';
+ }catch(e){if(e.name==='AbortError')$('status').textContent='काम रोक दिया गया।';else{$('status').textContent='AI error: '+(e.message||String(e));$('detail').textContent='फोन की मेमोरी कम पड़ने पर 5–10 सेकंड के वीडियो से जाँचें।'}}
+ finally{if(wavUrl)URL.revokeObjectURL(wavUrl);$('video').pause();$('autoBtn').disabled=false;$('stopBtn').disabled=true;transcribeController=null}
 };
 async function loadFFmpeg(){if(ffmpeg)return ffmpeg;$('exportStatus').textContent='FFmpeg engine लोड हो रहा है…';const {FFmpeg}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js');const {toBlobURL}=await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js');const core='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';ffmpeg=new FFmpeg();ffmpeg.on('progress',({progress})=>{$('exportProgress').style.width=Math.min(99,Math.round(progress*100))+'%'});ffmpeg.on('log',({message})=>console.log('[ffmpeg]',message));await ffmpeg.load({coreURL:await toBlobURL(core+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(core+'/ffmpeg-core.wasm','application/wasm')});return ffmpeg}
 function drawCaption(ctx,canvas,t){const r=activeCaption(t);if(!r)return;const s=style(),scale=canvas.width/720,font=s.fontSize*scale,pad=10*scale,maxW=canvas.width*.88;ctx.save();ctx.font=s.weight+' '+font+'px system-ui, sans-serif';ctx.textAlign=s.align;ctx.textBaseline='middle';const lines=[];let line='';for(const word of r.text.split(/\s+/)){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxW-pad*2&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);const lineH=font*1.25,h=lines.length*lineH+pad*2;let y=s.position==='top'?canvas.height*.08:s.position==='middle'?(canvas.height-h)/2:canvas.height*.88-h;const x=canvas.width/2;const bg=s.bgColor;const rr=parseInt(bg.slice(1,3),16),gg=parseInt(bg.slice(3,5),16),bb=parseInt(bg.slice(5,7),16);ctx.fillStyle='rgba('+rr+','+gg+','+bb+','+s.opacity+')';const boxW=Math.min(maxW,Math.max(...lines.map(x=>ctx.measureText(x).width))+pad*2);ctx.fillRect(x-boxW/2,y,boxW,h);ctx.fillStyle=s.textColor;ctx.font=s.weight+' '+font+'px system-ui, sans-serif';ctx.textAlign=s.align;lines.forEach((txt,i)=>{const tx=s.align==='left'?x-boxW/2+pad:s.align==='right'?x+boxW/2-pad:x;if(s.outline){ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,font*.09);ctx.strokeText(txt,tx,y+pad+lineH*(i+.5))}ctx.fillText(txt,tx,y+pad+lineH*(i+.5))});ctx.restore()}
