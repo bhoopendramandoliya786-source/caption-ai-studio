@@ -138,6 +138,16 @@ async function captureVideoAudio(onProgress){
   if(outPeak>0&&outPeak<0.08){const gain=Math.min(8,0.08/outPeak);for(let i=0;i<audio.length;i++)audio[i]*=gain}
   return {audio,sampleRate:16000};
 }
+function float32ToWavBlob(samples,sampleRate=16000){
+  const buffer=new ArrayBuffer(44+samples.length*2),view=new DataView(buffer);
+  const write=(offset,str)=>{for(let i=0;i<str.length;i++)view.setUint8(offset+i,str.charCodeAt(i))};
+  write(0,'RIFF');view.setUint32(4,36+samples.length*2,true);write(8,'WAVE');write(12,'fmt ');
+  view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+  view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*2,true);
+  view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,samples.length*2,true);
+  for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));view.setInt16(44+i*2,x<0?x*32768:x*32767,true)}
+  return new Blob([buffer],{type:'audio/wav'});
+}
 function toMono(buf){const rate=16000,len=Math.ceil(buf.duration*rate),out=new Float32Array(len);for(let i=0;i<len;i++){const p=i*buf.sampleRate/rate,j=Math.floor(p),f=p-j;let sum=0;for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);sum+=(d[j]||0)+((d[Math.min(j+1,d.length-1)]||0)-(d[j]||0))*f}out[i]=sum/buf.numberOfChannels}return out}
 $('stopBtn').onclick=()=>{stopped=true;transcribeController?.abort();$('status').textContent='रोक रहे हैं…'};
 $('stopBtn').onclick=()=>{stopped=true;transcribeController?.abort();$('status').textContent='काम रोकने का अनुरोध भेज दिया।'};
@@ -150,14 +160,19 @@ $('autoBtn').onclick=async()=>{
     $('detail').textContent='वीडियो पूरा चलाया जाएगा ताकि उसकी आवाज़ निकाली जा सके।';
     const extracted=await captureVideoAudio(p=>$('aiProgress').style.width=Math.round(p*35)+'%');
     if(stopped)return;
-    // Explicitly unwrap and copy the captured samples into a plain Float32Array.
-    const whisperAudio=new Float32Array(extracted.audio);
+    const {pipeline,env,read_audio}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+    env.allowLocalModels=false;env.allowRemoteModels=true;env.useBrowserCache=true;
+    // Encode captured Float32 samples as WAV, then let Transformers.js decode
+    // them with its own read_audio helper into the exact typed array it expects.
+    const wavBlob=float32ToWavBlob(extracted.audio,16000);
+    const wavUrl=URL.createObjectURL(wavBlob);
+    let whisperAudio;
+    try{whisperAudio=await read_audio(wavUrl,16000)}finally{URL.revokeObjectURL(wavUrl)}
+    if(!(whisperAudio instanceof Float32Array))throw Error('AI को सही Float32 ऑडियो नहीं मिला। कृपया Chrome अपडेट करें।');
     if(!whisperAudio.length)throw Error('ऑडियो डेटा खाली मिला। वीडियो में आवाज़ वाला छोटा क्लिप चुनें।');
     $('status').textContent='Whisper AI मॉडल तैयार हो रहा है…';
     $('detail').textContent='पहली बार मॉडल डाउनलोड होगा। Chrome खुला रखें और इंटरनेट चालू रखें।';
     if(!localTranscriber){
-      const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
-      env.allowLocalModels=false;env.allowRemoteModels=true;env.useBrowserCache=true;
       localTranscriber=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{
         quantized:true,
         progress_callback:p=>{
@@ -173,7 +188,7 @@ $('autoBtn').onclick=async()=>{
     const lang=$('language').value;
     $('status').textContent='AI आवाज़ पहचान रहा है…';
     $('detail').textContent='इस दौरान Chrome बंद न करें।';
-    const options={return_timestamps:true,task:'transcribe'};
+    const options={return_timestamps:'word',task:'transcribe'};
     if(lang!=='auto')options.language=languageMap[lang]||'hindi';
     $('detail').textContent='हिंदी आवाज़ को शब्द-दर-शब्द पहचानने की कोशिश हो रही है…';
     let result=await localTranscriber(whisperAudio,options);
@@ -196,7 +211,7 @@ $('autoBtn').onclick=async()=>{
       if(stopped)return;
     }
     if(!segments.length&&String(result.text||'').trim()){
-      const words=String(result.text).trim().split(/\\s+/).filter(Boolean);
+      const words=String(result.text).trim().split(/\s+/).filter(Boolean);
       const duration=Math.max(1,$('video').duration||1);
       const step=duration/words.length;
       segments=words.map((word,i)=>({start:i*step,end:Math.min(duration,(i+1)*step),text:word}));
