@@ -2,58 +2,70 @@
 <html lang="hi">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Caption AI Studio</title>
+<meta name="theme-color" content="#080d18">
+<title>Caption AI Studio — Auto Subtitles</title>
 <style>
-:root{color-scheme:dark;--bg:#090d18;--panel:#121a2b;--line:#26334c;--muted:#9eabc2;--accent:#7c5cff;--cyan:#21d4c2}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0%,#1c2450 0,transparent 36%),var(--bg);color:#f5f7ff;font:15px system-ui,Arial}
-header{padding:22px max(18px,calc((100% - 1100px)/2));border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
-.logo{font-size:21px;font-weight:800}.logo span{color:var(--cyan)}.tag{color:var(--muted);font-size:12px}
-main{max-width:1100px;margin:24px auto;padding:0 16px}.hero h1{font-size:clamp(27px,5vw,42px);margin:8px 0}.hero p{color:var(--muted);margin-top:0}
-.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-top:22px}.panel{background:linear-gradient(145deg,#151e32,#101726);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}
-h2{font-size:17px;margin:0 0 14px}.upload{border:1px dashed #53648a;border-radius:14px;padding:24px;text-align:center;background:#0c1322}
-input,textarea,select,button{font:inherit}input[type=file]{max-width:100%;color:var(--muted)}video{width:100%;max-height:360px;background:#05070c;border-radius:12px;margin-top:14px}
-.controls{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:white;font-weight:700;cursor:pointer}.btn.alt{background:#25324c}.btn.green{background:#087d73}.btn:disabled{opacity:.45;cursor:not-allowed}
-label{display:block;color:#c5cee0;font-size:13px;margin:12px 0 6px}input[type=text],input[type=number],textarea,select{width:100%;background:#0b1220;border:1px solid var(--line);color:white;border-radius:9px;padding:10px}textarea{min-height:80px;resize:vertical}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.caption{padding:12px;background:#0c1424;border:1px solid var(--line);border-radius:11px;margin:10px 0}.caption small{color:var(--muted)}.caption p{margin:7px 0;overflow-wrap:anywhere}.caption button{padding:6px 9px;font-size:12px}
-.status{color:var(--cyan);font-size:13px;min-height:20px}.hint{color:var(--muted);font-size:12px;line-height:1.5}.empty{color:var(--muted);text-align:center;padding:20px}
-@media(max-width:760px){.grid{grid-template-columns:1fr}header{padding:16px}.row{grid-template-columns:1fr}}
+:root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#0c1423;--line:#263650;--muted:#9aaac3;--white:#f5f7ff;--purple:#8065ff;--cyan:#21d4c2;--red:#ff6e83}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0%,#202451 0,transparent 35%),var(--bg);color:var(--white);font:15px/1.5 system-ui,-apple-system,Segoe UI,Arial}
+header{border-bottom:1px solid var(--line);padding:15px max(16px,calc((100% - 1160px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:#080d18eF;backdrop-filter:blur(12px);z-index:4}
+.logo{font-weight:900;font-size:20px;letter-spacing:.3px}.logo b{color:var(--cyan)}.pill{border:1px solid #31534f;color:var(--cyan);padding:5px 10px;border-radius:30px;font-size:11px}
+main{max-width:1160px;margin:28px auto;padding:0 16px}.hero h1{font-size:clamp(28px,5vw,43px);line-height:1.12;margin:8px 0}.hero p,.muted{color:var(--muted)}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--cyan);font-weight:800}
+.grid{display:grid;grid-template-columns:1.08fr .92fr;gap:17px;margin-top:22px}.panel{background:linear-gradient(145deg,#151f33,#101726);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}.panel h2{font-size:17px;margin:0 0 14px}.drop{border:1px dashed #52658d;border-radius:14px;padding:20px;text-align:center;background:#0b1322}
+input,textarea,select,button{font:inherit}input[type=file]{width:100%;color:var(--muted)}input[type=text],input[type=number],textarea,select{width:100%;background:#09111f;border:1px solid var(--line);color:var(--white);border-radius:10px;padding:10px;outline:none}textarea{min-height:74px;resize:vertical}label{display:block;color:#c7d1e3;font-size:13px;margin:12px 0 6px}video{width:100%;max-height:390px;background:#03060c;border-radius:12px;margin-top:13px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--purple);color:white;font-weight:750;cursor:pointer}.btn.alt{background:#263550}.btn.green{background:#087e73}.btn.red{background:#673044}.btn:disabled{opacity:.45;cursor:not-allowed}
+.status{font-size:13px;color:var(--cyan);min-height:21px;margin:9px 0}.hint{font-size:12px;color:var(--muted);line-height:1.55}.progress{height:7px;border-radius:9px;background:#26334b;overflow:hidden;margin:10px 0}.progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--purple),var(--cyan));transition:width .2s}
+.caption{padding:12px;background:#0b1424;border:1px solid var(--line);border-radius:12px;margin:10px 0}.caption-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.caption small{color:var(--muted)}.caption textarea{min-height:55px;margin:8px 0}.caption input{max-width:110px}.caption button{padding:6px 9px;font-size:12px}.empty{text-align:center;padding:24px;color:var(--muted)}.notice{border:1px solid #62502b;background:#2b2415;color:#f4d99b;padding:12px;border-radius:12px;font-size:12px;margin-top:14px}
+@media(max-width:780px){header{padding:13px 16px}.grid{grid-template-columns:1fr}main{margin-top:20px}.panel{padding:15px}.row{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
-<header><div class="logo">CAPTION <span>AI</span> STUDIO</div><div class="tag">Create • Edit • Export</div></header>
+<header><div class="logo">CAPTION <b>AI</b> STUDIO</div><span class="pill">FREE IN-BROWSER AI</span></header>
 <main>
-<section class="hero"><div class="tag">YOUR SHORTS, YOUR WORDS</div><h1>वीडियो के लिए captions बनाओ 🎬</h1><p>वीडियो चुनो, captions जोड़ो और SRT / VTT फाइल डाउनलोड करो।</p></section>
+<section class="hero"><div class="eyebrow">CREATE SUBTITLES WITH AI</div><h1>वीडियो के captions<br>अब अपने-आप बनाओ ✨</h1><p>वीडियो चुनें → AI से आवाज़ पहचानें → captions सुधारें → डाउनलोड करें।</p></section>
 <div class="grid">
 <section class="panel">
-<h2>1. अपना वीडियो चुनें</h2>
-<div class="upload"><input id="file" type="file" accept="video/*"><p class="hint">वीडियो आपके ब्राउज़र में ही खुलेगा।</p></div>
+<h2>① वीडियो अपलोड करें</h2>
+<div class="drop"><input id="videoFile" type="file" accept="video/*"><div class="hint">MP4, WebM आदि वीडियो चुनें</div></div>
 <video id="video" controls playsinline></video>
-<div class="controls"><button class="btn alt" id="useTime">▶ अभी का वीडियो टाइम लें</button><button class="btn green" id="listen">🎙️ बोलकर लिखें</button></div>
-<p class="status" id="status">वीडियो चुनने के बाद captions जोड़ें।</p>
-<div class="hint">ध्यान दें: यह शुरुआती मुफ्त ब्राउज़र संस्करण है। वीडियो की आवाज़ को अपने-आप पहचानकर पूरा transcript बनाने के लिए speech-to-text इंजन/API चाहिए; यह पेज ऐसा दावा नहीं करता। माइक्रोफोन से बोलकर लिखने की सुविधा आपके ब्राउज़र पर निर्भर है।</div>
+<div class="notice">AI मॉडल पहली बार इंटरनेट से डाउनलोड होगा (कई सौ MB तक)। फोन की RAM, ब्राउज़र और वीडियो की लंबाई के अनुसार समय लगेगा। वीडियो की आवाज़ आपके ब्राउज़र में प्रोसेस होती है; कोई API key नहीं चाहिए।</div>
 </section>
 <section class="panel">
-<h2>2. Caption जोड़ें</h2>
-<div class="row"><div><label>शुरुआत (सेकंड)</label><input id="start" type="number" min="0" step=".1" value="0"></div><div><label>अंत (सेकंड)</label><input id="end" type="number" min=".1" step=".1" value="3"></div></div>
-<label>Caption text</label><textarea id="words" placeholder="यहाँ अपना caption लिखें..."></textarea>
-<div class="controls"><button class="btn" id="add">+ Caption जोड़ें</button><button class="btn alt" id="clear">सब हटाएँ</button></div>
-<div class="controls"><button class="btn green" id="srt">डाउनलोड SRT</button><button class="btn alt" id="vtt">डाउनलोड VTT</button></div>
-<p class="hint">हर caption के लिए शुरुआत और अंत का समय सेकंड में डालें।</p>
+<h2>② AI से captions बनाएं</h2>
+<label>भाषा</label><select id="language"><option value="hi">Hindi / हिंदी</option><option value="en">English</option><option value="auto">Auto / मिश्रित भाषा</option><option value="ur">Urdu</option><option value="es">Spanish</option><option value="fr">French</option></select>
+<div class="actions"><button class="btn" id="autoBtn">✨ Auto Generate Captions</button><button class="btn alt" id="stopBtn" disabled>रोकें</button></div>
+<div class="progress"><i id="bar"></i></div><div class="status" id="status">पहले वीडियो चुनें।</div>
+<div class="hint" id="detail">पहली बार AI मॉडल लोड होने में समय लग सकता है। पेज खुला रखें।</div>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<h2>③ Manual caption</h2>
+<div class="row"><div><label>Start (सेकंड)</label><input id="start" type="number" min="0" step=".1" value="0"></div><div><label>End (सेकंड)</label><input id="end" type="number" min=".1" step=".1" value="3"></div></div>
+<label>Caption text</label><textarea id="words" placeholder="यहाँ caption लिखें..."></textarea>
+<div class="actions"><button class="btn green" id="add">+ Add caption</button><button class="btn alt" id="voice">🎙️ बोलकर लिखें</button></div>
 </section>
 </div>
-<section class="panel" style="margin-top:18px"><h2>3. आपके Captions <span class="tag" id="count">0</span></h2><div id="list" class="empty">अभी कोई caption नहीं है।</div></section>
+<section class="panel" style="margin-top:18px">
+<div class="caption-top"><h2 style="margin:0">④ Captions Editor <small id="count">0</small></h2><div class="actions" style="margin:0"><button class="btn green" id="srt">Download SRT</button><button class="btn alt" id="vtt">Download VTT</button></div></div>
+<div class="actions"><button class="btn alt" id="sort">समय के अनुसार क्रम</button><button class="btn red" id="clear">सभी हटाएँ</button></div>
+<div id="list" class="empty">AI captions बनने या manually जोड़ने के बाद यहाँ दिखेंगे।</div>
+</section>
 </main>
-<script>
-const $=id=>document.getElementById(id);let captions=[],videoUrl=null;
-$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(f);$('video').src=videoUrl;$('status').textContent='वीडियो तैयार है।'});
-$('useTime').onclick=()=>{$('start').value=Number($('video').currentTime||0).toFixed(1);$('end').value=(Number($('video').currentTime||0)+3).toFixed(1)};
-$('add').onclick=()=>{const start=Number($('start').value),end=Number($('end').value),text=$('words').value.trim();if(!text||end<=start){$('status').textContent='सही समय और caption text डालें।';return}captions.push({start,end,text});captions.sort((a,b)=>a.start-b.start);$('words').value='';render()};
-$('clear').onclick=()=>{captions=[];render()};
-function render(){$('count').textContent=captions.length;if(!captions.length){$('list').className='empty';$('list').textContent='अभी कोई caption नहीं है।';return}$('list').className='';$('list').innerHTML='';captions.forEach((c,i)=>{const d=document.createElement('div');d.className='caption';const s=document.createElement('small');s.textContent=fmt(c.start)+' → '+fmt(c.end);const p=document.createElement('p');p.textContent=c.text;const b=document.createElement('button');b.className='btn alt';b.textContent='हटाएँ';b.onclick=()=>{captions.splice(i,1);render()};d.append(s,p,b);$('list').append(d)})}
-function fmt(sec){let ms=Math.round(sec*1000),h=Math.floor(ms/3600000);ms%=3600000;let m=Math.floor(ms/60000);ms%=60000;let s=Math.floor(ms/1000),z=ms%1000;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+','+String(z).padStart(3,'0')}
-function download(type){if(!captions.length){$('status').textContent='पहले caption जोड़ें।';return}let data=type==='srt'?captions.map((c,i)=>(i+1)+'\n'+fmt(c.start)+' --> '+fmt(c.end)+'\n'+c.text).join('\n\n'):'WEBVTT\n\n'+captions.map(c=>fmt(c.start).replace(',','.')+' --> '+fmt(c.end).replace(',','.')+'\n'+c.text).join('\n\n');const blob=new Blob([data],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='captions.'+type;a.click();URL.revokeObjectURL(url)}
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+env.allowLocalModels = false;
+env.useBrowserCache = true;
+const $=id=>document.getElementById(id);
+let videoUrl=null, rows=[], transcriber=null, stopped=false, mediaRecorder=null;
+$('videoFile').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(f);$('video').src=videoUrl;$('status').textContent='वीडियो तैयार है। अब Auto Generate दबाएँ।'});
+function timecode(sec,comma=true){let ms=Math.max(0,Math.round(sec*1000)),h=Math.floor(ms/3600000);ms%=3600000;let m=Math.floor(ms/60000);ms%=60000;let s=Math.floor(ms/1000),z=ms%1000;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+(comma?',':'.')+String(z).padStart(3,'0')}
+function render(){ $('count').textContent=rows.length+' items';const root=$('list');root.innerHTML='';if(!rows.length){root.className='empty';root.textContent='AI captions बनने या manually जोड़ने के बाद यहाँ दिखेंगे।';return}root.className='';rows.forEach((r,i)=>{const box=document.createElement('div');box.className='caption';const top=document.createElement('div');top.className='caption-top';const small=document.createElement('small');small.textContent='Caption '+(i+1);const del=document.createElement('button');del.className='btn red';del.textContent='हटाएँ';del.onclick=()=>{rows.splice(i,1);render()};top.append(small,del);const times=document.createElement('div');times.className='row';const a=document.createElement('input'),b=document.createElement('input');a.type=b.type='number';a.step=b.step='.1';a.min=b.min='0';a.value=Number(r.start.toFixed(2));b.value=Number(r.end.toFixed(2));a.setAttribute('aria-label','Start seconds');b.setAttribute('aria-label','End seconds');a.onchange=()=>{r.start=Math.max(0,Number(a.value)||0)};b.onchange=()=>{r.end=Math.max(r.start+.1,Number(b.value)||r.start+.1)};times.append(a,b);const t=document.createElement('textarea');t.value=r.text;t.oninput=()=>r.text=t.value;box.append(top,times,t);root.append(box)})}
+$('add').onclick=()=>{const start=Number($('start').value),end=Number($('end').value),text=$('words').value.trim();if(!text||end<=start){$('status').textContent='Caption और सही समय भरें।';return}rows.push({start,end,text});rows.sort((a,b)=>a.start-b.start);$('words').value='';render()};
+$('clear').onclick=()=>{if(confirm('सभी captions हटाने हैं?')){rows=[];render()}};
+$('sort').onclick=()=>{rows.sort((a,b)=>a.start-b.start);render()};
+function download(kind){if(!rows.length){$('status').textContent='पहले captions बनाएं।';return}const body=rows.map((r,i)=>kind==='srt'?(i+1)+'\n'+timecode(r.start)+' --> '+timecode(r.end)+'\n'+r.text:timecode(r.start,false)+' --> '+timecode(r.end,false)+'\n'+r.text).join('\n\n');const data=kind==='vtt'?'WEBVTT\n\n'+body:body;const blob=new Blob([data],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='caption-ai.'+kind;a.click();URL.revokeObjectURL(url)}
 $('srt').onclick=()=>download('srt');$('vtt').onclick=()=>download('vtt');
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-$('listen').onclick=()=>{if(!SR){$('status').textContent='आपके ब्राउज़र में voice typing उपलब्ध नहीं है।';return}const r=new SR();r.lang='hi-IN';r.interimResults=false;r.onstart=()=>$('status').textContent='सुन रहा हूँ... बोलिए।';r.onresult=e=>{$('words').value+=($('words').value?' ':'')+e.results[0][0].transcript;$('status').textContent='आवाज़ text में बदल गई। अब caption जोड़ें।'};r.onerror=e=>$('status').textContent='माइक्रोफोन अनुमति या नेटवर्क जाँचें: '+e.error;r.onend=()=>{};r.start()};
+$('stopBtn').onclick=()=>{stopped=true;if($('video').src)$('video').pause();if(mediaRecorder?.state==='recording')mediaRecorder.stop();$('status').textContent='रोकने का अनुरोध भेजा गया।'};
+async function makeAudioFromVideo(){const v=$('video');if(!v.src)throw Error('पहले वीडियो अपलोड करें।');if(!v.duration||!isFinite(v.duration))await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(Error('वीडियो नहीं खुल पाया।'))});if(!v.captureStream&&!v.mozCaptureStream){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('इस ब्राउज़र में audio processing उपलब्ध नहीं है।');const ctx=new AC();await ctx.resume();const source=ctx.createMediaElementSource(v),dest=ctx.createMediaStreamDestination();source.connect(ctx.destination);source.connect(dest);return await new Promise(async(resolve,reject)=>{const chunks=[];try{const rec=new MediaRecorder(dest.stream);mediaRecorder=rec;rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onerror=()=>reject(Error('वीडियो की आवाज़ रिकॉर्ड नहीं हो सकी।'));rec.onstop=async()=>{try{const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});const buf=await blob.arrayBuffer();const decoded=await ctx.decodeAudioData(buf);resolve({buffer:decoded,ctx})}catch(e){reject(Error('ऑडियो पढ़ने में समस्या: '+e.message))}};v.currentTime=0;rec.start();await v.play();v.onended=()=>{if(rec.state==='recording')rec.stop()};}catch(e){reject(e)}})}else{const stream=(v.captureStream||v.mozCaptureStream).call(v);const audio=stream.getAudioTracks();if(!audio.length)throw Error('वीडियो में audio track नहीं मिला।');const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC();const src=ctx.createMediaStreamSource(stream),dest=ctx.createMediaStreamDestination();src.connect(dest);return await new Promise(async(resolve,reject)=>{const chunks=[];const rec=new MediaRecorder(dest.stream);mediaRecorder=rec;rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=async()=>{try{const decoded=await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());resolve({buffer:decoded,ctx})}catch(e){reject(e)}};v.currentTime=0;rec.start();try{await v.play();v.onended=()=>rec.stop()}catch(e){reject(e)}})}}
+function mono16k(buffer){const rate=16000,len=Math.ceil(buffer.duration*rate),out=new Float32Array(len),channels=buffer.numberOfChannels;for(let i=0;i<len;i++){const pos=i*buffer.sampleRate/rate,idx=Math.floor(pos),frac=pos-idx;let sum=0;for(let c=0;c<channels;c++){const d=buffer.getChannelData(c);const x=d[idx]||0,y=d[Math.min(idx+1,d.length-1)]||0;sum+=x+(y-x)*frac}out[i]=sum/channels}return out}
+$('autoBtn').onclick=async()=>{if(!$('video').src){$('status').textContent='पहले वीडियो अपलोड करें।';return}stopped=false;$('autoBtn').disabled=true;$('stopBtn').disabled=false;$('bar').style.width='0%';try{$('status').textContent='AI मॉडल डाउनलोड / लोड हो रहा है…';if(!transcriber){transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8',progress_callback:p=>{if(p.status==='progress'&&p.total){const n=Math.round(p.progress||0);$('bar').style.width=n+'%';$('detail').textContent='AI model download: '+n+'%'}else if(p.status==='done')$('detail').textContent='AI मॉडल तैयार।'}})}if(stopped)return;$('status').textContent='वीडियो की आवाज़ निकाली जा रही है… वीडियो को पूरा चलने दें।';const {buffer,ctx}=await makeAudioFromVideo();if(stopped){await ctx.close();return}const audio=mono16k(buffer);$('status').textContent='AI आवाज़ पहचान रहा है…';$('detail').textContent='वीडियो की लंबाई और फोन की गति के अनुसार समय लगेगा।';const lang=$('language').value;const opts={chunk_length_s:30,stride_length_s:5,return_timestamps:true};if(lang!=='auto')opts.language=lang;const result=await transcriber(audio,opts);if(stopped)return;let chunks=result.chunks||[];if(chunks.length){rows=chunks.map(c=>({start:Number(c.timestamp?.[0]||0),end:Number(c.timestamp?.[1]||((c.timestamp?.[0]||0)+3)),text:(c.text||'').trim()})).filter(x=>x.text)}else if(result.text){rows=[{start:0,end:Math.max(3,buffer.duration),text:result.text.trim()}]}rows.sort((a,b)=>a.start-b.start);render();$('status').textContent='हो गया! '+rows.length+' caption segments बने।';$('bar').style.width='100%';await ctx.close()}catch(e){console.error(e);$('status').textContent='समस्या: '+(e.message||e);$('detail').textContent='Chrome में दोबारा कोशिश करें। लंबी वीडियो के लिए छोटा clip इस्तेमाल करें।'}finally{$('autoBtn').disabled=false;$('stopBtn').disabled=true;mediaRecorder=null}};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;$('voice').onclick=()=>{if(!SR){$('status').textContent='इस browser में voice typing उपलब्ध नहीं।';return}const r=new SR();r.lang='hi-IN';r.onstart=()=>$('status').textContent='बोलिए, मैं लिख रहा हूँ…';r.onresult=e=>$('words').value+=($('words').value?' ':'')+e.results[0][0].transcript;r.onerror=e=>$('status').textContent='Mic error: '+e.error;r.start()};
 </script>
 </body></html>
