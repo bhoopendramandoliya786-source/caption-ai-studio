@@ -173,7 +173,7 @@ $('autoBtn').onclick=async()=>{
     const options={chunk_length_s:30,stride_length_s:5,return_timestamps:'word',task:'transcribe'};
     if(lang!=='auto')options.language=languageMap[lang]||'hindi';
     $('detail').textContent='हिंदी आवाज़ को शब्द-दर-शब्द पहचानने की कोशिश हो रही है…';
-    let result=await localTranscriber({raw:extracted.audio,sampling_rate:16000},options);
+    let result=await localTranscriber(extracted.audio,options);
     if(stopped)return;
     let segments=(result.chunks||[]).map(x=>{
       const ts=x.timestamp||[null,null];
@@ -185,7 +185,7 @@ $('autoBtn').onclick=async()=>{
     // Retry once without timestamps, then keep the recognized transcript visible.
     if(!segments.length&&!String(result.text||'').trim()){
       $('status').textContent='दोबारा पहचान रहे हैं…';
-      result=await localTranscriber({raw:extracted.audio,sampling_rate:16000},{language:languageMap[lang]||'hindi',task:'transcribe'});
+      result=await localTranscriber(extracted.audio,{language:languageMap[lang]||'hindi',task:'transcribe'});
       if(stopped)return;
     }
     if(!segments.length&&String(result.text||'').trim()){
