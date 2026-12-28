@@ -170,23 +170,34 @@ $('autoBtn').onclick=async()=>{
     const lang=$('language').value;
     $('status').textContent='AI आवाज़ पहचान रहा है…';
     $('detail').textContent='इस दौरान Chrome बंद न करें।';
-    const options={chunk_length_s:30,stride_length_s:5,return_timestamps:true};
+    const options={chunk_length_s:30,stride_length_s:5,return_timestamps:'word',task:'transcribe'};
     if(lang!=='auto')options.language=languageMap[lang]||'hindi';
-    const result=await localTranscriber({raw:extracted.audio,sampling_rate:16000},options);
+    $('detail').textContent='हिंदी आवाज़ को शब्द-दर-शब्द पहचानने की कोशिश हो रही है…';
+    let result=await localTranscriber({raw:extracted.audio,sampling_rate:16000},options);
     if(stopped)return;
     let segments=(result.chunks||[]).map(x=>{
-      const ts=x.timestamp||[0,0];
-      const start=Number(ts[0])||0;
+      const ts=x.timestamp||[null,null];
+      const start=Number.isFinite(Number(ts[0]))?Math.max(0,Number(ts[0])):0;
       const end=Number(ts[1]);
-      return {start,end:Number.isFinite(end)?Math.max(start+.1,end):start+3,text:String(x.text||'').trim()};
+      return {start,end:Number.isFinite(end)&&end>start?end:start+0.8,text:String(x.text||'').trim()};
     }).filter(x=>x.text);
-    if(!segments.length&&result.text){
-      segments=[{start:0,end:Math.max(2,$('video').duration||2),text:String(result.text).trim()}];
+    // Some browser/model combinations return plain text but no timestamp chunks.
+    // Retry once without timestamps, then keep the recognized transcript visible.
+    if(!segments.length&&!String(result.text||'').trim()){
+      $('status').textContent='दोबारा पहचान रहे हैं…';
+      result=await localTranscriber({raw:extracted.audio,sampling_rate:16000},{language:languageMap[lang]||'hindi',task:'transcribe'});
+      if(stopped)return;
+    }
+    if(!segments.length&&String(result.text||'').trim()){
+      const words=String(result.text).trim().split(/\\s+/).filter(Boolean);
+      const duration=Math.max(1,$('video').duration||1);
+      const step=duration/words.length;
+      segments=words.map((word,i)=>({start:i*step,end:Math.min(duration,(i+1)*step),text:word}));
     }
     rows=segments.sort((a,b)=>a.start-b.start);render();
     $('aiProgress').style.width='100%';
-    $('status').textContent=rows.length?'हो गया! '+rows.length+' captions बने।':'आवाज़ से captions नहीं मिले।';
-    $('detail').textContent='Transcription आपके मोबाइल के browser में हुई। वीडियो सर्वर पर नहीं भेजा गया।';
+    $('status').textContent=rows.length?'हो गया! '+rows.length+' caption शब्द बने।':'AI ने कोई शब्द नहीं पहचाना।';
+    $('detail').textContent='पहचान की जाँच पूरी हुई। अगर शब्द गलत/खाली हैं तो अगला सुधार audio capture और model पर करेंगे।';
   }catch(e){
     if(e.name==='AbortError')$('status').textContent='काम रोक दिया गया।';
     else{$('status').textContent='AI error: '+(e.message||String(e));$('detail').textContent='छोटा वीडियो (10–30 सेकंड) लेकर दोबारा कोशिश करें।'}
