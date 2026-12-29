@@ -18,14 +18,14 @@
 <div class="settings" style="margin-top:12px"><label>भाषा <select id="lang" style="background:#0c1220;color:white;border:1px solid #3a455b;padding:7px;border-radius:8px"><option value="hindi">हिंदी</option><option value="english">English</option><option value="auto">Auto / Mixed</option><option value="urdu">اردو</option></select></label><label><input id="yellow" type="checkbox" checked> बोलता हुआ शब्द पीला दिखाएँ</label></div>
 <button class="btn" id="make" disabled>✨ अपने आप कैप्शन बनाओ</button>
 <div class="status" id="status">पहले वीडियो अपलोड करें।</div><div class="progress"><i id="progress"></i></div>
-<div class="small" id="detail">बेहतर हिंदी पहचान के लिए बड़ा AI मॉडल इस्तेमाल होगा। पहली बार डाउनलोड बड़ा और प्रोसेसिंग धीमी हो सकती है।</div>
+<div class="small" id="detail">Cloud AI: Gemini Transcribe 1 • असली word-level timestamps। पहली बार डाउनलोड बड़ा और प्रोसेसिंग धीमी हो सकती है।</div>
 <div class="card" style="margin-top:14px;background:#101f2a;border-color:#28516a">
  <b>🚀 Cloud AI — असली Word Timing</b>
  <p class="small">बड़े AI मॉडल से transcript और हर शब्द का timestamp पाने के लिए अपना सुरक्षित Worker जोड़ें। API key इस ऐप में नहीं डालनी है।</p>
  <label class="small">Cloudflare Worker URL</label><input id="workerUrl" type="url" placeholder="https://your-worker.workers.dev" style="width:100%;padding:11px;border-radius:9px;background:#0b1220;color:white;border:1px solid #43516b;margin:6px 0">
  <label class="small">तुम्हारा निजी App Access Code</label><input id="accessCode" type="password" autocomplete="off" placeholder="Worker में बनाया गया private code" style="width:100%;padding:11px;border-radius:9px;background:#0b1220;color:white;border:1px solid #43516b;margin:6px 0">
  <button class="btn" id="cloudMake" disabled>⚡ Cloud AI से सटीक शब्द टाइमिंग बनाओ</button>
- <div class="small">Cloud API के लिए इंटरनेट और Groq account चाहिए। अभी upload limit 25 MB है।</div>
+ <div class="small">Cloud API के लिए इंटरनेट और Gemini API key वाला सुरक्षित Worker चाहिए। Audio limit 20 MB है।</div>
 </div>
 <div class="settings" style="margin-top:12px">
  <label>Caption style <select id="captionStyle" style="background:#0c1220;color:white;padding:7px;border-radius:8px"><option value="bold">Bold Highlight</option><option value="clean">Clean White</option><option value="box">Box Caption</option></select></label>
@@ -80,30 +80,32 @@ $('cloudMake').onclick=async()=>{
  busy=true;$('cloudMake').disabled=true;$('make').disabled=true;$('download').disabled=true;
  try{
   let base=$('workerUrl').value.trim();while(base.endsWith('/'))base=base.slice(0,-1);
-  const form=new FormData();form.append('file',videoFile,videoFile.name);
+  setStatus('वीडियो से ऑडियो निकाला जा रहा है…',5);
+  const samples=await getAudioFromVideo();
+  const audioBlob=wav(samples,16000);
+  if(audioBlob.size>20*1024*1024)throw Error('ऑडियो 20 MB से बड़ी है। पहले छोटी वीडियो से टेस्ट करें।');
+  const form=new FormData();form.append('file',audioBlob,'caption-audio.wav');
   const lang=$('lang').value;form.append('language',lang==='hindi'?'hi':lang==='english'?'en':lang==='urdu'?'ur':'auto');
-  setStatus('Cloud AI से आवाज़ पहचानी जा रही है…',10);
+  setStatus('Gemini Transcribe AI शब्दों की असली टाइमिंग बना रहा है…',35);
   const response=await fetch(base+'/transcribe',{method:'POST',headers:{'Authorization':'Bearer '+$('accessCode').value.trim()},body:form});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||data.detail||('API error '+response.status));
   const segs=Array.isArray(data.segments)?data.segments:[];
-  const allWords=Array.isArray(data.words)?data.words:[];
   groups=segs.map(seg=>{
    const start=Number(seg.start)||0,end=Number(seg.end)||0;
-   let ws=Array.isArray(seg.words)?seg.words:allWords.filter(w=>Number(w.start)>=start-.04&&Number(w.end)<=end+.08);
-   ws=ws.map(w=>({text:String(w.word||w.text||'').trim(),start:Number(w.start),end:Number(w.end)})).filter(w=>w.text&&Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.end>w.start);
-   return {start,end,text:String(seg.text||'').trim(),words:ws};
-  }).filter(g=>g.text);
-  if(!groups.length&&allWords.length){
-   groups=[{start:Number(allWords[0].start)||0,end:Number(allWords[allWords.length-1].end)||0,text:String(data.text||''),words:allWords.map(w=>({text:String(w.word||w.text||'').trim(),start:Number(w.start),end:Number(w.end)}))}];
-  }
-  if(!groups.length)throw Error('AI ने कोई transcript नहीं लौटाया।');
-  $('transcript').textContent=groups.map(g=>g.text).join('\\n');
+   const ws=Array.isArray(seg.words)?seg.words:[];
+   return {start,end,text:String(seg.text||'').trim(),words:ws.map(w=>({text:String(w.word||w.text||'').trim(),start:Number(w.start),end:Number(w.end)})).filter(w=>w.text&&Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.end>w.start)};
+  }).filter(g=>g.text&&g.words.length);
+  if(!groups.length)throw Error('Gemini ने कोई सही word timestamp नहीं लौटाया।');
+  $('transcript').textContent=groups.map(g=>g.text).join('\n');
   const accurate=groups.reduce((n,g)=>n+g.words.length,0);
-  $('download').disabled=false;
-  $('detail').textContent=accurate?'असली word timestamps मिले: '+accurate+' शब्द।':'इस response में word timestamps नहीं मिले; केवल sentence captions हैं।';
-  $('video').currentTime=0;renderAt(0);setStatus('Cloud AI पूरा हुआ — '+groups.length+' वाक्य, '+accurate+' शब्द टाइमिंग।',100);
- }catch(e){setStatus('Cloud AI समस्या: '+(e.message||String(e)));}finally{busy=false;$('make').disabled=!videoFile;$('cloudMake').disabled=!videoFile||!$('workerUrl').value.trim()||!$('accessCode').value.trim()}
+  $('download').disabled=false;$('video').currentTime=0;renderAt(0);
+  $('detail').textContent='Gemini से असली word-level timestamps मिले: '+accurate+' शब्द।';
+  setStatus('Gemini Cloud AI पूरा हुआ — '+groups.length+' वाक्य, '+accurate+' शब्द टाइमिंग।',100);
+ }catch(e){setStatus('Cloud AI समस्या: '+(e.message||String(e)));}finally{
+  busy=false;$('make').disabled=!videoFile;
+  $('cloudMake').disabled=!videoFile||!$('workerUrl').value.trim()||!$('accessCode').value.trim();
+ }
 };
 
 $('video').addEventListener('timeupdate',()=>renderAt($('video').currentTime));
