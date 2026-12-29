@@ -51,13 +51,27 @@ async def transcribe(
             temp_path,
             language=selected_language,
             vad_filter=True,
-            word_timestamps=False,
+            word_timestamps=True,
             beam_size=3,
         )
-        output = [
-            {"start": float(seg.start), "end": float(seg.end), "text": seg.text.strip()}
-            for seg in segments if seg.text and seg.text.strip()
-        ]
+        output = []
+        for seg in segments:
+            if not seg.text or not seg.text.strip():
+                continue
+            words = []
+            for word in (seg.words or []):
+                words.append({
+                    "start": float(word.start),
+                    "end": float(word.end),
+                    "text": word.word.strip(),
+                    "probability": float(word.probability) if word.probability is not None else None,
+                })
+            output.append({
+                "start": float(seg.start),
+                "end": float(seg.end),
+                "text": seg.text.strip(),
+                "words": words,
+            })
         return {"language": info.language, "duration": float(info.duration or 0), "segments": output}
     except HTTPException:
         raise
