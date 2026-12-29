@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#090b12">
 <title>Caption AI Studio</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#090b12;color:#f5f5f7;font:16px system-ui,Arial}header{padding:16px 18px;border-bottom:1px solid #252a38;font-weight:900;letter-spacing:.5px}header span{color:#32e6c4}main{max-width:760px;margin:24px auto;padding:0 14px}.intro{text-align:center;margin:18px 0 22px}.intro h1{font-size:clamp(25px,6vw,38px);margin:5px}.intro p,.small{color:#aab2c4;font-size:13px}.card{background:#141a27;border:1px solid #2a3345;border-radius:16px;padding:16px;margin:13px 0}.upload{border:1px dashed #687693;border-radius:12px;padding:18px;text-align:center}input[type=file]{max-width:100%;margin:10px 0;color:#b9c2d4}video{width:100%;max-height:62vh;background:#000;border-radius:12px;margin-top:12px}.stage{position:relative}.caption{position:absolute;left:5%;right:5%;bottom:8%;text-align:center;font-size:clamp(19px,4.5vw,32px);font-weight:900;line-height:1.25;text-shadow:2px 2px 4px #000,-2px -2px 4px #000;pointer-events:none}.word{display:inline-block;margin:0 3px;padding:1px 3px;border-radius:5px}.word.active{background:#ffe45e;color:#111;text-shadow:none}.btn{width:100%;border:0;border-radius:11px;background:#8064ff;color:white;font-weight:800;padding:14px;margin-top:10px;font-size:16px}.btn:disabled{opacity:.45}.btn.secondary{background:#293449}.status{font-size:13px;color:#49e3c7;min-height:20px;margin-top:12px}.progress{height:7px;background:#2b3446;border-radius:9px;overflow:hidden;margin-top:10px}.progress i{display:block;width:0;height:100%;background:#49e3c7}.settings{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.settings label{font-size:13px;color:#cbd2df}.settings input{accent-color:#8064ff}.transcript{max-height:240px;overflow:auto;white-space:pre-wrap;color:#dce2ee;font-size:14px;line-height:1.7}.hide{display:none!important}footer{text-align:center;color:#788398;font-size:11px;padding:20px}
+*{box-sizing:border-box}body{margin:0;background:#090b12;color:#f5f5f7;font:16px system-ui,Arial}header{padding:16px 18px;border-bottom:1px solid #252a38;font-weight:900;letter-spacing:.5px}header span{color:#32e6c4}main{max-width:760px;margin:24px auto;padding:0 14px}.intro{text-align:center;margin:18px 0 22px}.intro h1{font-size:clamp(25px,6vw,38px);margin:5px}.intro p,.small{color:#aab2c4;font-size:13px}.card{background:#141a27;border:1px solid #2a3345;border-radius:16px;padding:16px;margin:13px 0}.upload{border:1px dashed #687693;border-radius:12px;padding:18px;text-align:center}input[type=file]{max-width:100%;margin:10px 0;color:#b9c2d4}video{width:100%;max-height:62vh;background:#000;border-radius:12px;margin-top:12px}.stage{position:relative}.caption{position:absolute;left:5%;right:5%;bottom:8%;text-align:center;font-size:clamp(19px,4.5vw,32px);font-weight:900;line-height:1.25;text-shadow:2px 2px 4px #000,-2px -2px 4px #000;pointer-events:none}.word{display:inline-block;margin:0 3px;padding:1px 3px;border-radius:5px}.word.active{background:#ffe45e;color:#111;text-shadow:none}.caption[data-style='clean'] .word{background:transparent;color:#fff;text-shadow:2px 2px 4px #000,-2px -2px 4px #000}.caption[data-style='box'] .word{background:#111d;color:#fff;padding:3px 5px;border-radius:5px}.caption[data-style='box'] .word.active{background:#ffe45e;color:#111}.btn{width:100%;border:0;border-radius:11px;background:#8064ff;color:white;font-weight:800;padding:14px;margin-top:10px;font-size:16px}.btn:disabled{opacity:.45}.btn.secondary{background:#293449}.status{font-size:13px;color:#49e3c7;min-height:20px;margin-top:12px}.progress{height:7px;background:#2b3446;border-radius:9px;overflow:hidden;margin-top:10px}.progress i{display:block;width:0;height:100%;background:#49e3c7}.settings{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.settings label{font-size:13px;color:#cbd2df}.settings input{accent-color:#8064ff}.transcript{max-height:240px;overflow:auto;white-space:pre-wrap;color:#dce2ee;font-size:14px;line-height:1.7}.hide{display:none!important}footer{text-align:center;color:#788398;font-size:11px;padding:20px}
 </style>
 </head>
 <body>
@@ -19,6 +19,19 @@
 <button class="btn" id="make" disabled>✨ अपने आप कैप्शन बनाओ</button>
 <div class="status" id="status">पहले वीडियो अपलोड करें।</div><div class="progress"><i id="progress"></i></div>
 <div class="small" id="detail">बेहतर हिंदी पहचान के लिए बड़ा AI मॉडल इस्तेमाल होगा। पहली बार डाउनलोड बड़ा और प्रोसेसिंग धीमी हो सकती है।</div>
+<div class="card" style="margin-top:14px;background:#101f2a;border-color:#28516a">
+ <b>🚀 Cloud AI — असली Word Timing</b>
+ <p class="small">बड़े AI मॉडल से transcript और हर शब्द का timestamp पाने के लिए अपना सुरक्षित Worker जोड़ें। API key इस ऐप में नहीं डालनी है।</p>
+ <label class="small">Cloudflare Worker URL</label><input id="workerUrl" type="url" placeholder="https://your-worker.workers.dev" style="width:100%;padding:11px;border-radius:9px;background:#0b1220;color:white;border:1px solid #43516b;margin:6px 0">
+ <label class="small">तुम्हारा निजी App Access Code</label><input id="accessCode" type="password" autocomplete="off" placeholder="Worker में बनाया गया private code" style="width:100%;padding:11px;border-radius:9px;background:#0b1220;color:white;border:1px solid #43516b;margin:6px 0">
+ <button class="btn" id="cloudMake" disabled>⚡ Cloud AI से सटीक शब्द टाइमिंग बनाओ</button>
+ <div class="small">Cloud API के लिए इंटरनेट और Groq account चाहिए। अभी upload limit 25 MB है।</div>
+</div>
+<div class="settings" style="margin-top:12px">
+ <label>Caption style <select id="captionStyle" style="background:#0c1220;color:white;padding:7px;border-radius:8px"><option value="bold">Bold Highlight</option><option value="clean">Clean White</option><option value="box">Box Caption</option></select></label>
+ <label>Font size <input id="fontSize" type="range" min="22" max="58" value="42"></label>
+ <label>Position <input id="captionPos" type="range" min="5" max="35" value="8"></label>
+</div>
 </section>
 <section class="card">
 <b>कैप्शन का नमूना / Transcript</b>
@@ -52,7 +65,47 @@ function makeGroups(chunks,fullText,duration){
  }
  return out;
 }
-function renderAt(t){const g=groups.find(x=>t>=x.start&&t<=x.end);const el=$('caption');if(!g){el.classList.add('hide');return}el.classList.remove('hide');const w=g.words.findIndex(x=>t>=x.start&&t<=x.end);el.replaceChildren();g.words.forEach((x,i)=>{const span=document.createElement('span');span.className='word'+(i===w&&$('yellow').checked?' active':'');span.textContent=x.text;el.append(span)});}
+function renderAt(t){const g=groups.find(x=>t>=x.start&&t<=x.end);const el=$('caption');if(!g){el.classList.add('hide');return}el.classList.remove('hide');const w=g.words.findIndex(x=>t>=x.start&&t<=x.end);el.replaceChildren();el.dataset.style=$('captionStyle')?.value||'bold';g.words.forEach((x,i)=>{const span=document.createElement('span');span.className='word'+(i===w&&$('yellow').checked?' active':'');span.textContent=x.text;el.append(span)});if(!g.words.length)el.textContent=g.text;}
+
+$('workerUrl').value='';
+$('cloudMake').disabled=true;
+$('workerUrl').addEventListener('input',()=>{$('cloudMake').disabled=!$('file').files?.[0]||!$('workerUrl').value.trim()||!$('accessCode').value.trim()});
+$('accessCode').addEventListener('input',()=>{$('cloudMake').disabled=!$('file').files?.[0]||!$('workerUrl').value.trim()||!$('accessCode').value.trim()});
+$('file').addEventListener('change',()=>{$('cloudMake').disabled=!$('file').files?.[0]||!$('workerUrl').value.trim()||!$('accessCode').value.trim()});
+$('captionStyle').addEventListener('change',()=>renderAt($('video').currentTime));
+$('fontSize').addEventListener('input',()=>{$('caption').style.fontSize=$('fontSize').value+'px'});
+$('captionPos').addEventListener('input',()=>{$('caption').style.bottom=$('captionPos').value+'%'});
+$('cloudMake').onclick=async()=>{
+ if(!videoFile||busy)return;
+ busy=true;$('cloudMake').disabled=true;$('make').disabled=true;$('download').disabled=true;
+ try{
+  const base=$('workerUrl').value.trim().replace(/\\/+$/,'');
+  const form=new FormData();form.append('file',videoFile,videoFile.name);
+  const lang=$('lang').value;form.append('language',lang==='hindi'?'hi':lang==='english'?'en':lang==='urdu'?'ur':'auto');
+  setStatus('Cloud AI से आवाज़ पहचानी जा रही है…',10);
+  const response=await fetch(base+'/transcribe',{method:'POST',headers:{'Authorization':'Bearer '+$('accessCode').value.trim()},body:form});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||data.detail||('API error '+response.status));
+  const segs=Array.isArray(data.segments)?data.segments:[];
+  const allWords=Array.isArray(data.words)?data.words:[];
+  groups=segs.map(seg=>{
+   const start=Number(seg.start)||0,end=Number(seg.end)||0;
+   let ws=Array.isArray(seg.words)?seg.words:allWords.filter(w=>Number(w.start)>=start-.04&&Number(w.end)<=end+.08);
+   ws=ws.map(w=>({text:String(w.word||w.text||'').trim(),start:Number(w.start),end:Number(w.end)})).filter(w=>w.text&&Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.end>w.start);
+   return {start,end,text:String(seg.text||'').trim(),words:ws};
+  }).filter(g=>g.text);
+  if(!groups.length&&allWords.length){
+   groups=[{start:Number(allWords[0].start)||0,end:Number(allWords[allWords.length-1].end)||0,text:String(data.text||''),words:allWords.map(w=>({text:String(w.word||w.text||'').trim(),start:Number(w.start),end:Number(w.end)}))}];
+  }
+  if(!groups.length)throw Error('AI ने कोई transcript नहीं लौटाया।');
+  $('transcript').textContent=groups.map(g=>g.text).join('\\n');
+  const accurate=groups.reduce((n,g)=>n+g.words.length,0);
+  $('download').disabled=false;
+  $('detail').textContent=accurate?'असली word timestamps मिले: '+accurate+' शब्द।':'इस response में word timestamps नहीं मिले; केवल sentence captions हैं।';
+  $('video').currentTime=0;renderAt(0);setStatus('Cloud AI पूरा हुआ — '+groups.length+' वाक्य, '+accurate+' शब्द टाइमिंग।',100);
+ }catch(e){setStatus('Cloud AI समस्या: '+(e.message||String(e)));}finally{busy=false;$('make').disabled=!videoFile;$('cloudMake').disabled=!videoFile||!$('workerUrl').value.trim()||!$('accessCode').value.trim()}
+};
+
 $('video').addEventListener('timeupdate',()=>renderAt($('video').currentTime));
 $('yellow').addEventListener('change',()=>renderAt($('video').currentTime));
 function wav(samples,rate){const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b),write=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};write(0,'RIFF');v.setUint32(4,36+samples.length*2,true);write(8,'WAVE');write(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);write(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const n=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,n<0?n*32768:n*32767,true)}return new Blob([b],{type:'audio/wav'})}
