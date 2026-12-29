@@ -18,7 +18,7 @@
 <div class="settings" style="margin-top:12px"><label>भाषा <select id="lang" style="background:#0c1220;color:white;border:1px solid #3a455b;padding:7px;border-radius:8px"><option value="hindi">हिंदी</option><option value="english">English</option><option value="auto">Auto / Mixed</option><option value="urdu">اردو</option></select></label><label><input id="yellow" type="checkbox" checked> बोलता हुआ शब्द पीला दिखाएँ</label></div>
 <button class="btn" id="make" disabled>✨ अपने आप कैप्शन बनाओ</button>
 <div class="status" id="status">पहले वीडियो अपलोड करें।</div><div class="progress"><i id="progress"></i></div>
-<div class="small" id="detail">AI मॉडल पहली बार डाउनलोड होगा। API key या paid server की जरूरत नहीं।</div>
+<div class="small" id="detail">पहली बार AI मॉडल डाउनलोड होगा। फिलहाल प्रोसेसिंग आपके ब्राउज़र में होती है।</div>
 </section>
 <section class="card">
 <b>कैप्शन का नमूना / Transcript</b>
@@ -64,7 +64,7 @@ $('make').onclick=async()=>{if(!videoFile||busy)return;busy=true;stopRequested=f
  if(!transcriber)transcriber=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{quantized:true,progress_callback:p=>{if(p.status==='progress'&&Number.isFinite(p.progress))setStatus('AI मॉडल डाउनलोड हो रहा है… '+Math.round(p.progress)+'%',Math.round(p.progress*.2))}});
  const v=$('video'),audio=await getAudioFromVideo();if(stopRequested)throw Error('रोक दिया गया।');const chunkSize=16000*12,total=Math.ceil(audio.length/chunkSize),all=[];
  for(let i=0;i<total;i++){if(stopRequested)break;const from=i*chunkSize,to=Math.min(audio.length,from+chunkSize),part=audio.slice(from,to);let peak=0;for(let j=0;j<part.length;j+=8)peak=Math.max(peak,Math.abs(part[j]));if(peak<.001){setStatus('खामोश हिस्सा छोड़ा जा रहा है…',20+80*(i+1)/total);continue}
- const url=URL.createObjectURL(wav(part,16000));let result;try{const lang=$('lang').value;const opts={task:'transcribe',return_timestamps:true,num_beams:1};if(lang!=='auto')opts.language=lang;result=await transcriber(url,opts)}finally{URL.revokeObjectURL(url)}
+ let result;{const lang=$('lang').value;const opts={task:'transcribe',return_timestamps:true,num_beams:1};if(lang!=='auto')opts.language=lang;result=await transcriber(part,opts)}
  const offset=from/16000,chunkEnd=to/16000;const partGroups=makeGroups(result.chunks,result.text,chunkEnd-offset);partGroups.forEach(g=>{g.start+=offset;g.end+=offset;g.words.forEach(w=>{w.start+=offset;w.end+=offset})});all.push(...partGroups);setStatus('वाक्य पहचाने जा रहे हैं… '+(i+1)+'/'+total,20+80*(i+1)/total);
  }
  if(stopRequested)throw Error('रोक दिया गया।');groups=all.sort((a,b)=>a.start-b.start);$('transcript').textContent=groups.map(g=>g.text).join('\n')||'कोई आवाज़ पहचानी नहीं गई।';$('download').disabled=!groups.length;v.currentTime=0;renderAt(0);setStatus(groups.length?'हो गया! '+groups.length+' वाक्य तैयार हैं।':'आवाज़ पहचान नहीं हुई।',100);$('detail').textContent='बोलते समय शब्द पीला हाइलाइट होगा। समय Whisper के अनुमानित timestamps पर आधारित है।';
