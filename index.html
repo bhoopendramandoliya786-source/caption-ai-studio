@@ -79,7 +79,7 @@ $('cloudMake').onclick=async()=>{
  if(!videoFile||busy)return;
  busy=true;$('cloudMake').disabled=true;$('make').disabled=true;$('download').disabled=true;
  try{
-  const base=$('workerUrl').value.trim().replace(/\\/+$/,'');
+  let base=$('workerUrl').value.trim();while(base.endsWith('/'))base=base.slice(0,-1);
   const form=new FormData();form.append('file',videoFile,videoFile.name);
   const lang=$('lang').value;form.append('language',lang==='hindi'?'hi':lang==='english'?'en':lang==='urdu'?'ur':'auto');
   setStatus('Cloud AI से आवाज़ पहचानी जा रही है…',10);
